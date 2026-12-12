@@ -8,6 +8,10 @@
 
 **English Summary**: Many bird photographers shooting with the Nikon Z8 and other EXPEED 7 bodies notice a recurring issue on perched birds: the subject is stationary, shutter speed is high, and the green AF box stays locked on the bird's eye, yet half to two-thirds of a 20 fps burst looks slightly soft at 100% view while Nikon NX Studio marks every frame "In-Focus". To measure what happens inside the camera without altering autofocus behavior, we built a strictly read-only observation patch (`04.24`) on top of official Z8 firmware `C 3.11` that records a 48-byte snapshot of the 1000 Hz lens focus position and internal still-photo AF decisions into unused MakerNote padding on every shot. Across 1,651 controlled test frames (34 bursts), we calibrated internal lens encoder steps into real millimeters of focus shift, tested why common menu tweaks (`a1 = Focus`, `a3 = 5 + Steady`, or turning `VR` off) fail to stop the blur, and traced the root cause to an overly narrow stationary deadband paired with full-step micro-corrections and a ~35-50 ms lens response lag that excites a continuous 5-7 Hz focus oscillation on low-contrast bird plumage. Phase 1 publishes the full research report, cleaned CSV datasets, visual charts, zero-dependency `.NEF`/`.JPG` telemetry decoder, and reproducible build scripts for `04.24` (no proprietary Nikon `.bin` firmware files are distributed).
 
+![野外实拍痛点直视：同一组静态鸟连拍中焦点在鸟眼与后方树干间来回微漂移](assets/intro_wild_bird_drift_comparison.png)
+
+> **导读图（野外实拍痛点直视）**：同一组静态鸟连拍中紧挨着的两张照片。小鸟全程安静停栖未动，左图（A 帧）焦点准确落在鸟眼与头羽上，右后方斜向树干处于景深外自然虚化；仅隔一瞬的右图（B 帧）鸟眼与羽毛突然发软，而右后方树干的树皮纹理却变得清晰（排除了手抖或快门慢导致的整体动态模糊，直观展现焦平面自己在前后轻微游走）。
+
 ## 给赶时间的鸟友：三句话看懂核心结论
 
 1. **焦点确实在自己来回动**：在 `AF-S 500mm f/5.6E PF + FTZ` 转接环拍静态鸟的实测中，即使前面没有任何遮挡物，只要按住 `AF-C` 连续对焦不放，对焦镜片就会以每秒 **5 到 7 次** 的频率在真实鸟眼位置前后往复摆动，摆动幅度是 4570 万像素清晰景深的 **4 到 6 倍**（在 15 米拍林鸟时相当于焦点在鸟前鸟后扫掠 **36 到 55 厘米**），锐利成片率掉到 **15% 至 25%**，但相机回放却给 100% 的照片都盖上了“合焦成功”的印章。
@@ -210,7 +214,8 @@ Nikon-Z8-Expeed7-AF-Research-Optimization/
 ├── README.md                                       # 中文完整研究报告与复现说明（首页默认展示）
 ├── README.en.md                                    # 英文核心摘要与构建复现指南
 ├── LICENSE                                         # GPL-3.0 开源许可证
-├── assets/                                         # 按图 1 至图 5 顺序编号的实测图表与场景图
+├── assets/                                         # 导读实拍对比图及按图 1 至图 5 编号的实测图表
+│   ├── intro_wild_bird_drift_comparison.png        # 导读图：野外静态鸟同组连拍焦点微漂移实拍对比
 │   ├── fig1_test_targets_setup.png                 # 图 1：三类室内受控实拍标靶与遮挡场景实景
 │   ├── fig2_optical_calibration_and_bell_curve.png # 图 2：500PF 步数毫米标定与实拍离焦钟形曲线
 │   ├── fig3_l0_l1_l2_l3_mechanism_contrast.png     # 图 3：平面靶死锁 vs 鸟靶自激 vs 前景抢焦波形

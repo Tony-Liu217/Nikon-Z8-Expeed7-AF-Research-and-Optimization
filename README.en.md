@@ -12,6 +12,10 @@ Across **1,651 controlled test captures in 34 bursts** (`data/4.24_official/`), 
 
 This Phase-1 repository publishes our full findings, cleaned empirical CSV datasets, visual charts, zero-dependency `.NEF`/`.JPG` telemetry decoder, and reproducible build scripts for the `04.24` observation firmware. **No proprietary Nikon `.bin` firmware files are included or distributed.**
 
+![Intro visual: Real wild-bird burst showing focus drifting from the bird's eye to the tree trunk behind it](assets/intro_wild_bird_drift_comparison.png)
+
+> **Intro Visual (What the Issue Looks Like in the Field)**: Two adjacent frames from the same burst of a completely stationary perched warbler. In Frame A (left), focus sits squarely on the bird's eye and head plumage while the diagonal tree trunk behind it blurs out naturally. Moments later in Frame B (right), the bird has not moved, yet its eye and feathers turn noticeably soft while bark texture on the rear-right trunk snaps into sharp focus.
+
 ## Quick takeaways for bird photographers
 
 1. **The lens focus group physically oscillates during continuous AF-C bursts on stationary birds**: With `AF-S NIKKOR 500mm f/5.6E PF ED VR + FTZ` aimed at a clean, unobstructed perched-bird target, holding `AF-C` excites a continuous **5 to 7 Hz** back-and-forth focus oscillation spanning **84 to 126 encoder steps** (roughly **4.4x to 6.7x** the 45.7MP sharp depth of field, or **36 to 55 cm** of focus plane sweep at a 15 m shooting distance). Sharp keeper yield drops to **15% to 25%**, even though 100% of frames are tagged `FocusResult = 1 (In-Focus)` in EXIF.
