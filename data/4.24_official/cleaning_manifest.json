@@ -1,0 +1,90 @@
+{
+  "source_dir": "rawdata/4.24official-test",
+  "total_dir_entries": 1652,
+  "ignored_non_image_files": [
+    "NC_FLLST.DAT"
+  ],
+  "total_images_parsed": 1651,
+  "nef_count": 1486,
+  "jpg_count": 165,
+  "total_bursts": 34,
+  "phase_counts": {
+    "STEADY_VALID": 1608,
+    "PULL_IN_ACQ": 37,
+    "DROP_NO_AF_BOX": 6
+  },
+  "cleaning_summary": {
+    "dropped_no_af_box_count": 6,
+    "dropped_no_af_box_files": [
+      "_DSC4161.NEF",
+      "_DSC4162.NEF",
+      "_DSC4163.NEF",
+      "_DSC4164.NEF",
+      "_DSC4165.NEF",
+      "_DSC4166.NEF"
+    ],
+    "viltrox_z_dma_busy_fallback_count": 28,
+    "nikon_500pf_dma_busy_fallback_count": 0,
+    "leading_pull_in_bursts": [
+      {
+        "burst_id": "B03",
+        "frames": 11,
+        "range": "_DSC3261.NEF.._DSC3271.NEF"
+      },
+      {
+        "burst_id": "B04",
+        "frames": 9,
+        "range": "_DSC3357.NEF.._DSC3365.NEF"
+      },
+      {
+        "burst_id": "B05",
+        "frames": 17,
+        "range": "_DSC3380.NEF.._DSC3396.NEF"
+      }
+    ],
+    "invalid_pdaf_32767_blanked_count": 31,
+    "pre_export_deleted_shutter_gaps": [
+      {
+        "before_file": "_DSC3299.NEF",
+        "before_sc": 161354,
+        "after_file": "_DSC3357.NEF",
+        "after_sc": 161412,
+        "missing_shots": 57
+      },
+      {
+        "before_file": "_DSC3478.NEF",
+        "before_sc": 161533,
+        "after_file": "_DSC3586.NEF",
+        "after_sc": 161641,
+        "missing_shots": 107
+      },
+      {
+        "before_file": "_DSC4062.NEF",
+        "before_sc": 162117,
+        "after_file": "_DSC4092.NEF",
+        "after_sc": 162147,
+        "missing_shots": 29
+      }
+    ]
+  },
+  "dataset_status": "SEALED_ALL_34_BURSTS_USER_CONFIRMED",
+  "mount_support": "Tripod (室内三脚架固定机位，除L6a-Off与L7副厂头外均开启镜身VR)",
+  "confirmed_group_counts": {
+    "L0": 55,
+    "L1": 100,
+    "L2": 61,
+    "L3": 89,
+    "L4a": 98,
+    "L4b": 104,
+    "L4c": 186,
+    "L4d": 133,
+    "L5": 117,
+    "L6a-Off": 113,
+    "L6a-Sport": 75,
+    "L6b-10fps": 65,
+    "L6b-60fps": 165,
+    "L8": 91,
+    "L7-Fixed(AFS)": 117,
+    "L7-Birds(AFC)": 82
+  }
+}

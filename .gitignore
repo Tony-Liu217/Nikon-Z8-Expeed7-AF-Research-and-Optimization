@@ -1,0 +1,38 @@
+# Never commit proprietary Nikon firmware images or extracted binary modules
+*.bin
+*.BIN
+*.bi
+*.BI
+*.fw
+
+# Never commit raw camera captures or card index files
+*.NEF
+*.nef
+*.NRW
+*.nrw
+*.JPG
+*.jpg
+*.JPEG
+*.jpeg
+*.HIF
+*.hif
+*.TIF
+*.tif
+*.TIFF
+*.tiff
+NC_FLLST.DAT
+rawdata/
+
+# Local build outputs & external toolkits
+build/
+dist/
+NikonFirmwarePatch*/
+
+# Python & OS artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+*.tmp

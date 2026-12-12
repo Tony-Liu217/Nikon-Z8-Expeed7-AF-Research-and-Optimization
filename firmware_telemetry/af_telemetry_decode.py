@@ -1,0 +1,970 @@
+#!/usr/bin/env python3
+"""Decode E7AT v1, v2 & v3 48-byte internal AF telemetry from Nikon Z8 .NEF / .JPG bursts.
+
+Zero mandatory third-party dependencies (includes a fast native TIFF/EXIF/MakerNote
+parser for both .NEF and .JPG). If OpenCV (`cv2`) and `numpy` are installed and
+`--sharpness` is passed, also measures optical Tenengrad sharpness inside the AF box.
+"""
+import argparse
+import csv
+from datetime import datetime
+import math
+from pathlib import Path
+import statistics
+import struct
+import sys
+
+sys.dont_write_bytecode = True
+
+E7AT_MAGIC = 0x4537
+E7AT_V1_FMT = '<HBBI7i2H4Bi'
+E7AT_V2_FMT = '<HBBI6iI2H4Bh2B'
+E7AT_V3_FMT = '<HBB2H7ihH4BH2B'
+assert struct.calcsize(E7AT_V1_FMT) == 48, f'Unexpected E7AT v1 size: {struct.calcsize(E7AT_V1_FMT)}'
+assert struct.calcsize(E7AT_V2_FMT) == 48, f'Unexpected E7AT v2 size: {struct.calcsize(E7AT_V2_FMT)}'
+assert struct.calcsize(E7AT_V3_FMT) == 48, f'Unexpected E7AT v3 size: {struct.calcsize(E7AT_V3_FMT)}'
+
+# Exact 80-entry AF channel descriptor table from Z8 C 3.11 (eg2070_0311b0.bi @ +0x4CF3708)
+AF_CHANNEL_NAMES = {
+    0: '5PN0-S',   1: '5PN0-E',   2: '5PN1-S',   3: '5PN1-E',
+    4: '5PN2-S',   5: '5PN2-E',   6: '5PN0A-S',  7: '5PN0A-E',
+    8: '5PN1A-S',  9: '5PN1A-E',  10: '5PN2A-S', 11: '5PN2A-E',
+    12: '4PN2-S',  13: '4PN2-E',  14: '3PIN2-S', 15: '3PIN2-E',
+    16: '4PRN1-S', 17: '4PRN1-E', 18: '4PRN2-S', 19: '4PRN2-E',
+    20: '4PRN12S', 21: '4PRN12E', 22: '4PRN22S', 23: '4PRN22E',
+    24: '5PPLS-S', 25: '5PPLS-E', 26: '3PN2-S',  27: '3PN2-E',
+    28: '3PN0-S',  29: '3PN0-E',  30: '3PN1-S',  31: '3PN1-E',
+    32: '3PRN1-S', 33: '3PRN1-E', 34: '3PNA1-S', 35: '3PNA1-E',
+    36: '5PMN1-S', 37: '5PMN1-E', 38: '5PMA1-S', 39: '3PMA1-E',
+    40: '3PPLS-S', 41: '3PPLS-E', 42: '3PRN2-S', 43: '3PRN2-E',
+    44: '5PNO1-S', 45: '5PNO1-E', 46: '5PNO2-S', 47: '5PNO2-E',
+    48: '5PNP1-S', 49: '5PNP1-E', 50: '5PNP2-S', 51: '5PNP2-E',
+    52: '5PN1L-S', 53: '5PN1L-E', 54: '5PN1B-S', 55: '5PN1B-E',
+    56: '5PFIX1-S', 57: '5PFIX1-S2', 58: '5PFIX2-S', 59: '5PFIX2-S2',
+    60: '3PFIX1-S', 61: '3PFIX1-S2', 62: '3PFIX2-S', 63: '3PFIX2-S2',
+    64: '5PMou1-S', 65: '5PMou1-E', 66: '5PMou2-S', 67: '5PMou2-E',
+    68: '5PEy11-S', 69: '5PEy11-E', 70: '5PEy21-S', 71: '5PEy21-E',
+    72: '5PEy12-S', 73: '5PEy12-E', 74: '5PEy22-S', 75: '5PEy22-E',
+    76: '5PEyM1-S', 77: '5PEyM1-E', 78: '5PEyM2-S', 79: '5PEyM2-E',
+    89: 'UNLOCKED',
+}
+
+UNLOCK_REASONS = {
+    0x00: 'NONE',
+    0xBE: 'CONTRAST_3PT_STEP',
+    0xE9: 'HOLD_TIMER_EXPIRED',
+    0xEA: 'LOCK_LOST',
+    0xEB: 'NO_CONSENSUS',
+    0xEC: 'RANGE_LIMIT',
+    0xFF: 'INIT_RESET',
+}
+
+MOUNT_NAMES = {0: 'UNKNOWN', 1: 'Z_NATIVE', 2: 'Z_THIRD_PARTY', 3: 'FTZ_F_MOUNT'}
+
+# E7AT v3 Photo / Stills AF (mode == 3) opcode & state tables (verified @ 0x40E0E530 & 0x41067xxx)
+DRIVE_OPCODES = {
+    0: 'NONE',
+    1: 'INIT_1',
+    2: 'INIT_IDLE',
+    3: 'STEP_TO_TARGET',
+    4: 'STEP_CLAMPED',
+    5: 'SPEED_DRIVE',
+    6: 'ABS_TARGET',
+    7: 'PULSE_DRIVE',
+    8: 'SCAN_DRIVE',
+    9: 'WOBBLE_SCAN',
+    10: 'STOP',
+}
+
+DEADBAND_SUBSTATES = {
+    0: 'IN_DEADBAND_HOLD',
+    1: 'STATIC_ERR_DRIVE',
+    2: 'VEL_PRED_LEAD',
+    3: 'TRACK_FOLLOW_3',
+    4: 'TRACK_FOLLOW_4',
+    5: 'TRACK_FOLLOW_5',
+    7: 'SERVO_STOP_IDLE',
+    15: 'BYPASS',
+}
+
+PHOTO_FOCUS_STATUS = {
+    0: 'IDLE',
+    1: 'DRIVING',
+    2: 'IN_FOCUS_LOCKED',
+    3: 'LOST_OR_WAIT',
+}
+
+# Nikon Z8 AFInfo2 v0400 AFAreaMode codes (verified against ExifTool Nikon.pm & Z8 captures)
+AF_AREA_NAMES = {
+    0xC0: 'Pinpoint',
+    0xC1: 'Single-Point',
+    0xC3: 'Wide-S',
+    0xC4: 'Wide-L',
+    0xC5: 'Wide-L(People)',
+    0xC6: 'Wide-L(Animal)',
+    0xC7: 'Auto-Area',
+    0xC8: 'Auto-Area(People)',
+    0xC9: 'Auto-Area(Animal)',
+    0xCC: 'Dynamic-S',
+    0xCD: 'Dynamic-M',
+    0xCE: 'Dynamic-L',
+    0xCF: '3D-Tracking',
+    0xD0: 'Wide-C1',
+    0xD1: 'Wide-C2',
+}
+
+# Nikon Z8 ShotInfo 0806 SettingsZ8 codes
+A1_NAMES = {0: 'Release', 1: 'Focus'}
+A3_MOTION_NAMES = {0: 'Erratic', 1: 'Steady'}
+VR_NAMES = {0: 'Off', 1: 'Normal(1)', 2: 'Sport(2)'}
+SUBJECT_DETECT_NAMES = {0: 'Off', 1: 'Auto', 2: 'People', 3: 'Animal', 4: 'Vehicle', 5: 'Birds', 6: 'Airplanes'}
+
+TABLE_SERIAL = bytes.fromhex(
+    'c1bf6d0d59c5139d83616b4fc77f3d3d5359e3c7e92f95a7951fdf7f2b29c70d'
+    'df07ef71893d133d3b13fb0d89c1651fb30d6b29e3fbefa36b477f9535a7474f'
+    'c7f1599535112961f13db32b0d4389c19d9d8965f1e9dfbf3d7f5397e5e99517'
+    '1d3d8bfbc7e367a707f171a753b52989e52ba71729e94fc5656d6bef0d89492f'
+    'b34353651d49a3138959ef6bef651d0b5913e34f9db329432b071d95595947fb'
+    'e5e961472f357f177fef7f959571d3a30b71a3ad0b3bb5fba3bf4f831dade92f'
+    '7165a3e507353d0db5e9e5473b9def35a3bfb3df53d397534971073561712f43'
+    '2f11df1797fb953b7f6bd325bfadc7c5c5b58bef2fd3076b25499525496d71c7'
+)
+TABLE_COUNTER = bytes.fromhex(
+    'a7bcc9ad91df85e5d478d517467c294c4d03e925681186b3bdf76f6122a22634'
+    '2abe1e4614689d4418c240f47e5f1bad0b94b667b40be1ea959c66dce75d6c05'
+    'dad5df7aeff6db1f824cc06847a1bdee3950564adddfa5f8c6daca90ca01429d'
+    '8b0c7343750594de24b38034e52cdc9b3fca3345d0db5ff552c321dae222726b'
+    '3ed05ba8878c065d0fdd091993d0b9fc8b0f8460331c9b45f1f0a3943a127733'
+    '4d4478283c9efd655716946bfb59d0c82236dbd2639843a1048786f7a626bbd6'
+    '594dbf6a2eaa2befe678b64ee02fdc7cbe5719327e2ad0b8ba29003c527da849'
+    '3b2deb2549faa3aa39a7c5a7501136fbc6674af5a512657eb0dfaf4eb3617f2f'
+)
+
+TIFF_TYPE_SIZES = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8}
+
+
+def unpack_nikon_note(data: bytes, serial: int, counter: int) -> bytearray:
+    a = TABLE_SERIAL[serial & 255]
+    c0, c1, c2, c3 = (counter & 0xFFFFFFFF).to_bytes(4, 'little')
+    b = TABLE_COUNTER[c0 ^ c1 ^ c2 ^ c3]
+    plain = bytearray(data)
+    for i in range(4, len(plain)):
+        b = (b + a * (0x60 + i - 4)) & 255
+        plain[i] ^= b
+    return plain
+
+
+def locate_tiff_base(fp) -> tuple:
+    fp.seek(0)
+    head = fp.read(16)
+    if head[:2] in (b'II', b'MM'):
+        endian = '<' if head[:2] == b'II' else '>'
+        magic = struct.unpack_from(endian + 'H', head, 2)[0]
+        if magic == 42:
+            return 0, endian
+    if head[:2] == b'\xFF\xD8':
+        fp.seek(2)
+        while True:
+            marker_hdr = fp.read(4)
+            if len(marker_hdr) < 4 or marker_hdr[0] != 0xFF:
+                break
+            marker = marker_hdr[1]
+            if marker == 0xDA:
+                break
+            seg_len = struct.unpack('>H', marker_hdr[2:4])[0]
+            seg_start = fp.tell()
+            if marker == 0xE1 and seg_len >= 14:
+                exif_hdr = fp.read(8)
+                if exif_hdr[:6] == b'Exif\x00\x00' and exif_hdr[6:8] in (b'II', b'MM'):
+                    tiff_base = seg_start + 6
+                    endian = '<' if exif_hdr[6:8] == b'II' else '>'
+                    return tiff_base, endian
+            fp.seek(seg_start + seg_len - 2)
+    raise ValueError('No valid TIFF / Exif header found')
+
+
+def read_ifd_entries(fp, base: int, ifd_rel_off: int, endian: str) -> dict:
+    fp.seek(base + ifd_rel_off)
+    raw_cnt = fp.read(2)
+    if len(raw_cnt) < 2:
+        return {}
+    count = struct.unpack(endian + 'H', raw_cnt)[0]
+    table = fp.read(count * 12)
+    entries = {}
+    for i in range(count):
+        chunk = table[i * 12:(i + 1) * 12]
+        if len(chunk) < 12:
+            break
+        tag, typ, cnt = struct.unpack_from(endian + 'HHI', chunk, 0)
+        val_raw = chunk[8:12]
+        unit = TIFF_TYPE_SIZES.get(typ, 1)
+        total_bytes = cnt * unit
+        if total_bytes <= 4:
+            data_off = None
+            inline = val_raw[:total_bytes]
+        else:
+            rel = struct.unpack(endian + 'I', val_raw)[0]
+            data_off = base + rel
+            inline = None
+        entries[tag] = (typ, cnt, total_bytes, inline, data_off)
+    return entries
+
+
+def read_entry_bytes(fp, entry: tuple) -> bytes:
+    _, _, total_bytes, inline, data_off = entry
+    if inline is not None:
+        return inline
+    fp.seek(data_off)
+    return fp.read(total_bytes)
+
+
+def read_entry_str(fp, entry: tuple) -> str:
+    return read_entry_bytes(fp, entry).split(b'\x00', 1)[0].decode('ascii', 'replace').strip()
+
+
+def read_entry_u32(fp, entry: tuple, endian: str) -> int:
+    typ, _, _, _, _ = entry
+    raw = read_entry_bytes(fp, entry)
+    if typ == 3 and len(raw) >= 2:
+        return struct.unpack_from(endian + 'H', raw, 0)[0]
+    if len(raw) >= 4:
+        return struct.unpack_from(endian + 'I', raw, 0)[0]
+    return 0
+
+
+def read_entry_rational(fp, entry: tuple, endian: str) -> float:
+    raw = read_entry_bytes(fp, entry)
+    if len(raw) >= 8:
+        num, den = struct.unpack_from(endian + 'II', raw, 0)
+        return (num / den) if den else 0.0
+    return 0.0
+
+
+def find_nef_preview_jpeg(fp, tiff_base: int, endian: str, ifd0: dict) -> tuple:
+    best = (0, 0)
+    if 0x014A in ifd0:
+        raw = read_entry_bytes(fp, ifd0[0x014A])
+        n = len(raw) // 4
+        sub_offs = struct.unpack(endian + f'{n}I', raw[:n * 4])
+        for rel in sub_offs:
+            sub = read_ifd_entries(fp, tiff_base, rel, endian)
+            if 0x0201 in sub and 0x0202 in sub:
+                j_off = read_entry_u32(fp, sub[0x0201], endian)
+                j_len = read_entry_u32(fp, sub[0x0202], endian)
+                if j_len > best[1]:
+                    best = (tiff_base + j_off, j_len)
+    return best
+
+
+def measure_box_tenengrad(path: Path, fp, tiff_base: int, endian: str, ifd0: dict, af_box: dict) -> float:
+    import cv2
+    import numpy as np
+
+    if af_box.get('af_w', 0) <= 0 or af_box.get('af_h', 0) <= 0:
+        return 0.0
+    if path.suffix.lower() in ('.jpg', '.jpeg'):
+        buf = np.fromfile(str(path), dtype=np.uint8)
+    else:
+        j_off, j_len = find_nef_preview_jpeg(fp, tiff_base, endian, ifd0)
+        if j_len <= 0:
+            return 0.0
+        fp.seek(j_off)
+        buf = np.frombuffer(fp.read(j_len), dtype=np.uint8)
+    img = cv2.imdecode(buf, cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        return 0.0
+    ih, iw = img.shape[:2]
+    vis_w = float(af_box.get('vis_w') or af_box['af_w'])
+    vis_h = float(af_box.get('vis_h') or af_box['af_h'])
+    ax = float(af_box['af_x']) - (float(af_box['af_w']) - vis_w) * 0.5
+    ay = float(af_box['af_y']) - (float(af_box['af_h']) - vis_h) * 0.5
+    sx = iw / vis_w
+    sy = ih / vis_h
+    cx = ax * sx
+    cy = ay * sy
+    bw = max(24.0, af_box['box_w'] * sx)
+    bh = max(24.0, af_box['box_h'] * sy)
+    x0 = max(0, int(round(cx - bw * 0.5)))
+    x1 = min(iw, int(round(cx + bw * 0.5)))
+    y0 = max(0, int(round(cy - bh * 0.5)))
+    y1 = min(ih, int(round(cy + bh * 0.5)))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return 0.0
+    roi = img[y0:y1, x0:x1].astype(np.float32)
+    gx = cv2.Sobel(roi, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(roi, cv2.CV_32F, 0, 1, ksize=3)
+    return round(float(np.mean(gx * gx + gy * gy)), 2)
+
+
+def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
+    row = {
+        'file': path.name,
+        'timestamp': '',
+        'epoch_s': 0.0,
+        'firmware': '',
+        'shutter_count': 0,
+        'burst_tag': 0,
+        'burst_shot': 0,
+        'iso': 0,
+        'shutter_s': '',
+        'fnumber': 0.0,
+        'focal_mm': 0.0,
+        'lens_model': '',
+        'focus_mode': '',
+        'af_mode_byte': '',
+        'af_area_code': '',
+        'af_area_name': '',
+        'focus_result': '',
+        'af_w': 0, 'af_h': 0, 'af_x': 0, 'af_y': 0, 'box_w': 0, 'box_h': 0,
+        'lens_dist_code': '', 'lens_reported_m': '',
+        'a1': '', 'a3_occlusion': '', 'a3_motion': '', 'a6_af_activation': '',
+        'subject_detect': '', 'vr_actual': '', 'menu_vr': '',
+        'has_e7at': 0,
+        'e7at_ver': '',
+        'ring_slot': '',
+        'mount': '',
+        'af_seq': '',
+        'lens_pkt_seq': '',
+        'hw_lens_enc': '',
+        'drive_age_ms': '',
+        'drive_ring_slot': '',
+        'lens_pos_at_drive': '',
+        'travel_since_drive': '',
+        'drive_target_pos': '',
+        'servo_cmd_step': '',
+        'drive_opcode': '',
+        'drive_opcode_name': '',
+        'pdaf_defocus': '',
+        'pdaf_defocus_q8': '',
+        'pdaf_final_def': '',
+        'pdaf_rel_span': '',
+        'pdaf_contrast_span': '',
+        'target_velocity': '',
+        'lock_flag': '',
+        'af_focus_status': '',
+        'af_focus_status_name': '',
+        'lock_hold_bit': '',
+        'range_limit_state': '',
+        'locked_channel': '',
+        'channel_name': '',
+        'deadband_substate': '',
+        'deadband_substate_name': '',
+        'drive_decision_mode': '',
+        'pred_mode': '',
+        'hybrid_mode': '',
+        'eng1_active_bit': '',
+        'eng2_active_bit': '',
+        'pdaf_detect_status': '',
+        'master_af_seq': '',
+        'lens_pos_0': '',
+        'lens_pos_prev': '',
+        'delta_pos': '',
+        'live_pos_lag_01': '',
+        'pdaf_target': '',
+        'pdaf_corr': '',
+        'eng2_defocus': '',
+        'hold_frames': '',
+        'unlock_reason_hex': '',
+        'unlock_reason': '',
+        'servo_dir': '',
+        'same_sign_cnt': '',
+        'drive_state': '',
+        'master_status': '',
+        'latched_target': '',
+        'box_tenengrad': '',
+    }
+
+    with path.open('rb') as fp:
+        tiff_base, endian = locate_tiff_base(fp)
+        fp.seek(tiff_base + 4)
+        ifd0_off = struct.unpack(endian + 'I', fp.read(4))[0]
+        ifd0 = read_ifd_entries(fp, tiff_base, ifd0_off, endian)
+
+        if 0x0131 in ifd0:
+            row['firmware'] = read_entry_str(fp, ifd0[0x0131])
+
+        if 0x8769 not in ifd0:
+            return row
+        exif_off = read_entry_u32(fp, ifd0[0x8769], endian)
+        exif = read_ifd_entries(fp, tiff_base, exif_off, endian)
+
+        dt_str = read_entry_str(fp, exif[0x9003]) if 0x9003 in exif else ''
+        subsec = read_entry_str(fp, exif[0x9291]) if 0x9291 in exif else '00'
+        if dt_str:
+            row['timestamp'] = f'{dt_str}.{subsec}'
+            try:
+                dt = datetime.strptime(dt_str, '%Y:%m:%d %H:%M:%S')
+                frac = float('0.' + ''.join(ch for ch in subsec if ch.isdigit()))
+                row['epoch_s'] = dt.timestamp() + frac
+            except ValueError:
+                pass
+
+        if 0x8827 in exif:
+            row['iso'] = read_entry_u32(fp, exif[0x8827], endian)
+        if 0x829A in exif:
+            exp_s = read_entry_rational(fp, exif[0x829A], endian)
+            row['shutter_s'] = f'1/{int(round(1.0 / exp_s))}' if 0 < exp_s < 0.25 else f'{exp_s:.4f}'
+        if 0x829D in exif:
+            row['fnumber'] = round(read_entry_rational(fp, exif[0x829D], endian), 1)
+        if 0x920A in exif:
+            row['focal_mm'] = round(read_entry_rational(fp, exif[0x920A], endian), 1)
+        if 0xA434 in exif:
+            row['lens_model'] = read_entry_str(fp, exif[0xA434])
+
+        if 0x927C not in exif:
+            return row
+        _, _, mn_len, _, mn_abs_off = exif[0x927C]
+        if mn_abs_off is None or mn_len < 24:
+            return row
+
+        fp.seek(mn_abs_off)
+        mn_hdr = fp.read(18)
+        if mn_hdr[:6] == b'Nikon\x00' and mn_hdr[10:12] in (b'II', b'MM'):
+            mn_base = mn_abs_off + 10
+            mn_endian = '<' if mn_hdr[10:12] == b'II' else '>'
+            mn_ifd_off = struct.unpack(mn_endian + 'I', mn_hdr[14:18])[0]
+        else:
+            mn_base = tiff_base
+            mn_endian = endian
+            mn_ifd_off = mn_abs_off - tiff_base
+
+        mn = read_ifd_entries(fp, mn_base, mn_ifd_off, mn_endian)
+
+        serial = 0
+        if 0x001D in mn:
+            s_txt = read_entry_str(fp, mn[0x001D])
+            digits = ''.join(ch for ch in s_txt if ch.isdigit())
+            serial = int(digits) if digits else 0
+        counter = read_entry_u32(fp, mn[0x00A7], mn_endian) if 0x00A7 in mn else 0
+        row['shutter_count'] = counter
+
+        if 0x0007 in mn:
+            row['focus_mode'] = read_entry_str(fp, mn[0x0007])
+
+        if 0x001F in mn:
+            vr_raw = read_entry_bytes(fp, mn[0x001F])
+            if len(vr_raw) >= 7 and vr_raw[:4] in (b'0100', b'0200'):
+                if vr_raw[4] == 1:
+                    vr_m = {0: 'ON', 1: 'ON(Normal)', 2: 'ON(Active)', 3: 'ON(Sport)'}.get(vr_raw[6], f'ON({vr_raw[6]})')
+                    row['vr_actual'] = vr_m
+                elif vr_raw[4] in (0, 2):
+                    row['vr_actual'] = 'OFF'
+
+        if 0x0056 in mn:
+            b_raw = read_entry_bytes(fp, mn[0x0056])
+            if len(b_raw) >= 12:
+                b_tag, b_shot = struct.unpack_from('<II', b_raw, 4)
+                row['burst_tag'] = b_tag
+                row['burst_shot'] = b_shot
+
+        vis_w, vis_h = 0, 0
+        if 0x0045 in mn:
+            c_raw = read_entry_bytes(fp, mn[0x0045])
+            if len(c_raw) >= 8:
+                _, _, vis_w, vis_h = struct.unpack_from(mn_endian + '4H', c_raw, 0)
+
+        # Decode LensData (0x0098)
+        if 0x0098 in mn and serial and counter:
+            lens_enc = read_entry_bytes(fp, mn[0x0098])
+            if lens_enc[:4] == b'0802':
+                lens = unpack_nikon_note(lens_enc, serial, counter)
+                if len(lens) > 11 and any(lens[4:20]):
+                    code = lens[11]
+                    row['lens_dist_code'] = code
+                    row['lens_reported_m'] = round(0.01 * (10.0 ** (code / 40.0)), 3) if code else ''
+
+        # Decode ShotInfo (0x0091) across stock C 3.00 / 3.11 and patched 04.xx versions
+        if 0x0091 in mn and serial and counter:
+            info_enc = read_entry_bytes(fp, mn[0x0091])
+            if info_enc[:4] == b'0806' and len(info_enc) > 0x100:
+                info = unpack_nikon_note(info_enc, serial, counter)
+                ver_tag = bytes(info[4:9])
+                if len(ver_tag) == 5 and ver_tag[2:3] == b'.' and ver_tag[:2].isdigit() and ver_tag[3:5].isdigit():
+                    menu = struct.unpack_from('<I', info, 0x8C)[0]
+                    if 0 < menu < len(info) - 0x14:
+                        settings = menu + struct.unpack_from('<I', info, menu + 0x10)[0]
+                        if menu < settings and settings + 951 + 259 < len(info):
+                            sd = info[settings + 598]
+                            vr = info[settings + 554]
+                            custom = settings + 951
+                            a1 = info[custom + 3]
+                            a3_occ = info[custom + 7]
+                            a6 = info[custom + 9]
+                            a3_mot = info[custom + 259]
+                            row['subject_detect'] = SUBJECT_DETECT_NAMES.get(sd, f'0x{sd:02X}')
+                            row['menu_vr'] = VR_NAMES.get(vr, f'0x{vr:02X}')
+                            row['a1'] = A1_NAMES.get(a1, f'0x{a1:02X}')
+                            row['a3_occlusion'] = a3_occ
+                            row['a6_af_activation'] = ('AF-ON_Only' if a6 else 'Shutter+AF-ON')
+                            row['a3_motion'] = A3_MOTION_NAMES.get(a3_mot, f'0x{a3_mot:02X}')
+
+        # Decode AFInfo2 (0x00B7) + E7AT v1 / v2 48-byte telemetry payload at AFInfo2[12..59]
+        af_box = {}
+        if 0x00B7 in mn:
+            af = read_entry_bytes(fp, mn[0x00B7])
+            if len(af) >= 0x4C and af[:4] in (b'0400', b'0300', b'0401'):
+                row['af_mode_byte'] = af[4]
+                area = af[5]
+                row['af_area_code'] = f'0x{area:02X}'
+                row['af_area_name'] = AF_AREA_NAMES.get(area, f'0x{area:02X}')
+                row['focus_result'] = af[0x4A]
+                if af[7] == 1:
+                    af_w, af_h, af_x, af_y, box_w, box_h = struct.unpack_from('<6H', af, 0x3E)
+                    row.update(af_w=af_w, af_h=af_h, af_x=af_x, af_y=af_y, box_w=box_w, box_h=box_h)
+                    af_box = dict(af_w=af_w, af_h=af_h, af_x=af_x, af_y=af_y,
+                                  box_w=box_w, box_h=box_h, vis_w=vis_w, vis_h=vis_h)
+
+                if len(af) >= 60:
+                    magic, ver = struct.unpack_from('<HB', af, 12)
+                    if magic == E7AT_MAGIC and (ver & 0x7F) == 1:
+                        (
+                            _, _, slot_mount, af_seq,
+                            pos0, pos_prev, live_pos,
+                            pdaf_def, pdaf_tgt, servo_step, pdaf_corr,
+                            rel_span, hold_f,
+                            lock_f, lock_ch, unlock_r, s_flags,
+                            latched_tgt,
+                        ) = struct.unpack_from(E7AT_V1_FMT, af, 12)
+                        slot = slot_mount & 0x0F
+                        mount = (slot_mount >> 4) & 0x0F
+                        row.update(
+                            has_e7at=1,
+                            e7at_ver=f'0x{ver:02X}',
+                            ring_slot=slot,
+                            mount=MOUNT_NAMES.get(mount, f'0x{mount:X}'),
+                            af_seq=af_seq,
+                            hw_lens_enc=live_pos,
+                            lens_pos_0=pos0,
+                            lens_pos_prev=pos_prev,
+                            delta_pos=pos0 - pos_prev,
+                            live_pos_lag_01=(pos0 - live_pos * 10) if live_pos else '',
+                            pdaf_defocus=pdaf_def,
+                            pdaf_target=pdaf_tgt,
+                            servo_cmd_step=servo_step,
+                            pdaf_corr=pdaf_corr,
+                            pdaf_rel_span=rel_span,
+                            hold_frames=hold_f,
+                            lock_flag=lock_f,
+                            locked_channel=lock_ch,
+                            channel_name=AF_CHANNEL_NAMES.get(lock_ch, f'CH_{lock_ch}'),
+                            unlock_reason_hex=f'0x{unlock_r:02X}',
+                            unlock_reason=UNLOCK_REASONS.get(unlock_r, f'0x{unlock_r:02X}'),
+                            servo_dir=s_flags & 1,
+                            pred_mode=(s_flags >> 1) & 3,
+                            same_sign_cnt=(s_flags >> 3) & 3,
+                            drive_state=(s_flags >> 5) & 7,
+                            latched_target=latched_tgt,
+                        )
+                    elif magic == E7AT_MAGIC and (ver & 0x7F) == 2:
+                        (
+                            _, _, slot_mount, af_seq,
+                            pos0, pos_prev, hw_enc,
+                            pdaf_def, pdaf_tgt, servo_step,
+                            master_seq,
+                            rel_span, hold_f,
+                            lock_f, lock_ch, unlock_r, s_flags,
+                            eng2_def, pkt_seq, hyb_disp,
+                        ) = struct.unpack_from(E7AT_V2_FMT, af, 12)
+                        slot = slot_mount & 0x0F
+                        mount = (slot_mount >> 4) & 0x0F
+                        row.update(
+                            has_e7at=2,
+                            e7at_ver=f'0x{ver:02X}',
+                            ring_slot=slot,
+                            mount=MOUNT_NAMES.get(mount, f'0x{mount:X}'),
+                            af_seq=af_seq,
+                            master_af_seq=master_seq,
+                            lens_pkt_seq=pkt_seq,
+                            hw_lens_enc=hw_enc,
+                            lens_pos_0=pos0,
+                            lens_pos_prev=pos_prev,
+                            delta_pos=pos0 - pos_prev,
+                            live_pos_lag_01=(pos0 - hw_enc * 10) if (hw_enc and pos0) else 0,
+                            pdaf_defocus=pdaf_def,
+                            pdaf_target=pdaf_tgt,
+                            servo_cmd_step=servo_step,
+                            pdaf_rel_span=rel_span,
+                            eng2_defocus=eng2_def,
+                            hold_frames=hold_f,
+                            lock_flag=lock_f,
+                            locked_channel=lock_ch,
+                            channel_name=AF_CHANNEL_NAMES.get(lock_ch, f'CH_{lock_ch}'),
+                            unlock_reason_hex=f'0x{unlock_r:02X}',
+                            unlock_reason=UNLOCK_REASONS.get(unlock_r, f'0x{unlock_r:02X}'),
+                            servo_dir=s_flags & 1,
+                            pred_mode=(s_flags >> 1) & 3,
+                            same_sign_cnt=(s_flags >> 3) & 3,
+                            drive_state=(s_flags >> 5) & 7,
+                            hybrid_mode=hyb_disp & 0x0F,
+                            eng1_active_bit=(hyb_disp >> 4) & 1,
+                            eng2_active_bit=(hyb_disp >> 5) & 1,
+                            master_status=(hyb_disp >> 6) & 3,
+                        )
+                    elif magic == E7AT_MAGIC and (ver & 0x7F) == 3:
+                        (
+                            _, _, slot_mount,
+                            photo_seq, drive_age,
+                            hw_enc, pos_at_drive, drv_target, drv_step,
+                            pdaf_def_q8, pdaf_def_01, target_vel,
+                            pdaf_final, pdaf_rel,
+                            focus_st_byte, sel_ch, drv_op, db_flags,
+                            pdaf_cspan, pkt_seq, hyb_disp,
+                        ) = struct.unpack_from(E7AT_V3_FMT, af, 12)
+                        slot = slot_mount & 0x07
+                        drv_slot = (slot_mount >> 3) & 0x03
+                        mount = (slot_mount >> 5) & 0x07
+                        focus_st = focus_st_byte & 0x0F
+                        hold_bit = (focus_st_byte >> 4) & 1
+                        range_lim = (focus_st_byte >> 5) & 0x07
+                        db_sub = db_flags & 0x0F
+                        drv_dec = (db_flags >> 4) & 0x07
+                        pred_lck = (db_flags >> 7) & 1
+                        # Filter hold/stop sentinels stored in 0xA037DBC08 (+0x0C/+0x10) when not actively driving,
+                        # and blank 0x7FFF (32767) invalid PDAF frames.
+                        is_hold = (drv_dec == 7) or (drv_op == 10) or (db_sub in (0, 7, 15))
+                        clean_target = '' if is_hold else drv_target
+                        clean_vel = 0 if is_hold else target_vel
+                        if is_hold:
+                            clean_step = 0
+                        elif drv_op in (3, 4, 6) and clean_target != '' and pos_at_drive != 0 and abs(drv_step) > 2000:
+                            clean_step = clean_target - pos_at_drive
+                        else:
+                            clean_step = drv_step
+                        valid_fdef = '' if pdaf_final == 32767 else pdaf_final
+                        row.update(
+                            has_e7at=3,
+                            e7at_ver=f'0x{ver:02X}',
+                            ring_slot=slot,
+                            mount=MOUNT_NAMES.get(mount, f'0x{mount:X}'),
+                            af_seq=photo_seq,
+                            lens_pkt_seq=pkt_seq,
+                            hw_lens_enc=hw_enc,
+                            drive_age_ms=drive_age,
+                            drive_ring_slot=drv_slot,
+                            lens_pos_at_drive=pos_at_drive,
+                            travel_since_drive=(hw_enc - pos_at_drive) if pos_at_drive != 0 else 0,
+                            drive_target_pos=clean_target,
+                            servo_cmd_step=clean_step,
+                            drive_opcode=drv_op,
+                            drive_opcode_name=DRIVE_OPCODES.get(drv_op, f'OP_0x{drv_op:02X}'),
+                            pdaf_defocus=(valid_fdef if valid_fdef != '' else 0),
+                            pdaf_defocus_q8=pdaf_def_q8,
+                            pdaf_final_def=valid_fdef,
+                            pdaf_rel_span=pdaf_rel,
+                            pdaf_contrast_span=pdaf_cspan,
+                            target_velocity=clean_vel,
+                            lock_flag=(1 if focus_st == 2 else 0),
+                            af_focus_status=focus_st,
+                            af_focus_status_name=PHOTO_FOCUS_STATUS.get(focus_st, f'ST_{focus_st}'),
+                            lock_hold_bit=hold_bit,
+                            range_limit_state=range_lim,
+                            locked_channel=sel_ch,
+                            channel_name=AF_CHANNEL_NAMES.get(sel_ch, f'CH_{sel_ch}'),
+                            deadband_substate=db_sub,
+                            deadband_substate_name=DEADBAND_SUBSTATES.get(db_sub, f'DB_{db_sub}'),
+                            drive_decision_mode=drv_dec,
+                            pred_mode=pred_lck,
+                            hybrid_mode=hyb_disp & 0x0F,
+                            eng1_active_bit=(hyb_disp >> 4) & 1,
+                            eng2_active_bit=(hyb_disp >> 5) & 1,
+                            pdaf_detect_status=(hyb_disp >> 6) & 3,
+                        )
+
+        if compute_sharpness and af_box:
+            row['box_tenengrad'] = measure_box_tenengrad(path, fp, tiff_base, endian, ifd0, af_box)
+
+    return row
+
+
+def group_into_bursts(rows: list, gap_seconds: float = 1.2) -> list:
+    bursts = []
+    cur = []
+    for r in rows:
+        if not cur:
+            cur = [r]
+            continue
+        prev = cur[-1]
+        if r['burst_tag'] and prev['burst_tag']:
+            same_burst = (r['burst_tag'] == prev['burst_tag']) and (r['burst_shot'] > prev['burst_shot'])
+        else:
+            dt = r['epoch_s'] - prev['epoch_s'] if (r['epoch_s'] and prev['epoch_s']) else 0.0
+            dc = r['shutter_count'] - prev['shutter_count'] if (r['shutter_count'] and prev['shutter_count']) else 1
+            same_burst = (0 <= dt <= gap_seconds) and (0 <= dc <= 3)
+        if same_burst:
+            cur.append(r)
+        else:
+            bursts.append(cur)
+            cur = [r]
+    if cur:
+        bursts.append(cur)
+    return bursts
+
+
+def count_sign_reversals(values: list, deadband: int = 1) -> int:
+    signs = []
+    for i in range(1, len(values)):
+        d = values[i] - values[i - 1]
+        if abs(d) >= deadband:
+            signs.append(1 if d > 0 else -1)
+    return sum(1 for i in range(1, len(signs)) if signs[i] != signs[i - 1])
+
+
+def summarize_burst(idx: int, frames: list) -> dict:
+    r0 = frames[0]
+    e7_frames = [f for f in frames if f['has_e7at']]
+    summary = {
+        'burst_id': f'B{idx:02d}',
+        'first_file': r0['file'],
+        'last_file': frames[-1]['file'],
+        'frames': len(frames),
+        'e7at_ver': e7_frames[0]['e7at_ver'] if e7_frames else '',
+        'af_area': r0['af_area_name'],
+        'subject_detect': r0['subject_detect'],
+        'a1': r0['a1'],
+        'a3_occ': r0['a3_occlusion'],
+        'a3_mot': r0['a3_motion'],
+        'vr': r0['vr_actual'] or r0['menu_vr'],
+        'mount': e7_frames[0]['mount'] if e7_frames else '',
+        'hw_enc_p2p': '',
+        'hw_enc_std': '',
+        'hw_enc_reversals': '',
+        'pos_p2p': '',
+        'pos_reversals': '',
+        'def_rms': '',
+        'lock_duty_pct': '',
+        'drive_cmd_events': '',
+        'min_drive_age_ms': '',
+        'max_hold_frames': '',
+        'dominant_channel': '',
+        'drive_opcodes': '',
+        'deadband_modes': '',
+        'unlock_events': '',
+        'hybrid_modes': '',
+        'eng1_active_pct': '',
+        'pred_active_pct': '',
+        'diagnosis': 'NO_TELEMETRY',
+    }
+    if not e7_frames:
+        return summary
+
+    ver_num = e7_frames[0]['has_e7at']
+    hw_list = [int(f['hw_lens_enc']) for f in e7_frames if f['hw_lens_enc'] != '']
+    seq_list = [int(f['af_seq']) for f in e7_frames if f['af_seq'] != '']
+    lock_list = [int(f['lock_flag']) for f in e7_frames if f['lock_flag'] != '']
+
+    if ver_num == 3:
+        pos_list = [int(f['lens_pos_at_drive']) for f in e7_frames if f['lens_pos_at_drive'] != '']
+        pos_deadband = 1
+        def_vals = [
+            float(f['pdaf_final_def'])
+            for f in e7_frames
+            if f['pdaf_final_def'] not in ('', 32767, '32767')
+        ]
+        pred_flags = [
+            1 if (int(f['pred_mode'] or 0) != 0 or f['deadband_substate'] == 2 or int(f['target_velocity'] or 0) != 0) else 0
+            for f in e7_frames
+        ]
+    else:
+        pos_list = [int(f['lens_pos_0']) for f in e7_frames if f['lens_pos_0'] != '']
+        pos_deadband = 2
+        def_vals = [float(f['pdaf_defocus'] or 0) for f in e7_frames]
+        pred_flags = [1 if int(f['pred_mode'] or 0) != 0 else 0 for f in e7_frames]
+
+    hw_p2p = (max(hw_list) - min(hw_list)) if hw_list else 0
+    hw_std = round(statistics.pstdev(hw_list), 2) if len(hw_list) > 1 else 0.0
+    hw_rev = count_sign_reversals(hw_list, deadband=1) if len(hw_list) > 1 else 0
+
+    pos_p2p = (max(pos_list) - min(pos_list)) if pos_list else 0
+    pos_rev = count_sign_reversals(pos_list, deadband=pos_deadband) if len(pos_list) > 1 else 0
+    def_rms = round(math.sqrt(sum(x * x for x in def_vals) / len(def_vals)), 2) if def_vals else 0.0
+    lock_pct = round(100.0 * sum(1 for x in lock_list if x == 1) / len(lock_list), 1) if lock_list else 0.0
+    pred_pct = round(100.0 * sum(pred_flags) / len(pred_flags), 1) if pred_flags else 0.0
+
+    seq_span = ((max(seq_list) - min(seq_list)) > 0) if seq_list else False
+    eng1_bits = [int(f['eng1_active_bit']) for f in e7_frames if f['eng1_active_bit'] != '']
+    eng1_pct = round(100.0 * sum(eng1_bits) / len(eng1_bits), 1) if eng1_bits else (100.0 if seq_span else 0.0)
+
+    hyb_set = sorted({str(f['hybrid_mode']) for f in e7_frames if f['hybrid_mode'] != ''})
+    ch_counts = {}
+    unlock_counts = {}
+    op_counts = {}
+    db_counts = {}
+    for f in e7_frames:
+        ch = f['channel_name']
+        if ch:
+            ch_counts[ch] = ch_counts.get(ch, 0) + 1
+        ur = f['unlock_reason']
+        if ur and ur != 'NONE':
+            unlock_counts[ur] = unlock_counts.get(ur, 0) + 1
+        opn = f['drive_opcode_name']
+        if opn and opn != 'NONE':
+            op_counts[opn] = op_counts.get(opn, 0) + 1
+        dbn = f['deadband_substate_name']
+        if dbn:
+            db_counts[dbn] = db_counts.get(dbn, 0) + 1
+
+    dom_ch = max(ch_counts.items(), key=lambda kv: kv[1])[0] if ch_counts else ''
+    unlock_str = ';'.join(f'{k}:{v}' for k, v in sorted(unlock_counts.items())) or ('NONE' if ver_num < 3 else '')
+    op_str = ';'.join(f'{k}:{v}' for k, v in sorted(op_counts.items())) if ver_num == 3 else ''
+    db_str = ';'.join(f'{k}:{v}' for k, v in sorted(db_counts.items())) if ver_num == 3 else ''
+
+    hold_list = [int(f['hold_frames']) for f in e7_frames if f['hold_frames'] != '']
+    max_hold = max(hold_list) if hold_list else ''
+
+    drive_cmd_events = ''
+    min_age = ''
+    if ver_num == 3:
+        ages = [int(f['drive_age_ms']) for f in e7_frames if f['drive_age_ms'] != '']
+        min_age = min(ages) if ages else ''
+        cmd_ev = 0
+        for i in range(1, len(e7_frames)):
+            prev_f, cur_f = e7_frames[i - 1], e7_frames[i]
+            slot_chg = (cur_f['drive_ring_slot'] != prev_f['drive_ring_slot'])
+            age_rst = (
+                cur_f['drive_age_ms'] != '' and prev_f['drive_age_ms'] != ''
+                and int(cur_f['drive_age_ms']) < 65535
+                and int(cur_f['drive_age_ms']) < int(prev_f['drive_age_ms'])
+            )
+            if slot_chg or age_rst:
+                cmd_ev += 1
+        drive_cmd_events = cmd_ev
+
+    active_rev = max(hw_rev, pos_rev)
+    reasons = []
+    if ver_num == 3:
+        if not seq_span and len(e7_frames) > 1:
+            if '8' in hyb_set:
+                reasons.append('CONTRAST_SCAN_PATH(hyb=8)')
+            elif hw_p2p >= 2:
+                reasons.append('H5_NO_PHOTO_AF_EVAL_MECH_OR_MF')
+            else:
+                reasons.append('AF_IDLE_LOCKED_BASELINE')
+        else:
+            if drive_cmd_events == 0 and hw_p2p >= 2:
+                reasons.append('H5_NO_AF_DRIVE_MECH_OR_VR')
+            else:
+                ch_seq = [f['channel_name'] for f in e7_frames if f['channel_name'] and f['channel_name'] != 'UNLOCKED']
+                ch_switches = sum(1 for i in range(1, len(ch_seq)) if ch_seq[i] != ch_seq[i - 1])
+                if (0.0 < lock_pct < 100.0 or db_counts.get('STATIC_ERR_DRIVE', 0) > 0) and active_rev >= 2:
+                    reasons.append('H1_DEADBAND_OR_LOCK_RETRIGGER')
+                if ch_switches >= 2 and active_rev >= 2:
+                    reasons.append('H2_CHANNEL_SWITCH')
+                if op_counts.get('SCAN_DRIVE', 0) > 0 or op_counts.get('WOBBLE_SCAN', 0) > 0:
+                    reasons.append('H2B_CONTRAST_WOBBLE_SCAN')
+                if active_rev >= 3 and (drive_cmd_events or 0) >= 2 and hw_p2p >= 2:
+                    reasons.append('H3_SERVO_STEP_LIMIT_CYCLE')
+                if pred_pct > 0.0 and active_rev >= 2:
+                    reasons.append('H4_FALSE_PRED_TRIGGER')
+    else:
+        if not seq_span and len(e7_frames) > 1:
+            if '8' in hyb_set:
+                reasons.append('CONTRAST_SCAN_PATH(hyb=8)')
+            elif hw_p2p > 0:
+                reasons.append('ENG2_OR_MANUAL_DRIVE(eng1_idle)')
+            else:
+                reasons.append('AF_IDLE_LOCKED_BASELINE')
+        else:
+            if unlock_counts.get('HOLD_TIMER_EXPIRED', 0) > 0 and active_rev >= 2:
+                reasons.append('H1_HOLD_TIMER_EXPIRE(0xE9)')
+            if len([c for c in ch_counts if c != 'UNLOCKED']) >= 2 and active_rev >= 2:
+                reasons.append('H2_CHANNEL_SWITCH')
+            if unlock_counts.get('CONTRAST_3PT_STEP', 0) > 0:
+                reasons.append('H2B_CONTRAST_3PT_PROBE(0xBE)')
+            if active_rev >= 3 and (hw_p2p >= 2 or pos_p2p >= 10):
+                reasons.append('H3_SERVO_STEP_LIMIT_CYCLE')
+            if pred_pct > 0.0 and active_rev >= 2:
+                reasons.append('H4_FALSE_PRED_TRIGGER')
+
+    verdict = '+'.join(reasons) if reasons else ('STABLE' if active_rev <= 1 else 'MICRO_JITTER')
+
+    summary.update(
+        hw_enc_p2p=hw_p2p,
+        hw_enc_std=hw_std,
+        hw_enc_reversals=hw_rev,
+        pos_p2p=pos_p2p,
+        pos_reversals=pos_rev,
+        def_rms=def_rms,
+        lock_duty_pct=lock_pct,
+        drive_cmd_events=drive_cmd_events,
+        min_drive_age_ms=min_age,
+        max_hold_frames=max_hold,
+        dominant_channel=dom_ch,
+        drive_opcodes=op_str,
+        deadband_modes=db_str,
+        unlock_events=unlock_str,
+        hybrid_modes=','.join(hyb_set),
+        eng1_active_pct=eng1_pct,
+        pred_active_pct=pred_pct,
+        diagnosis=verdict,
+    )
+    return summary
+
+
+def collect_inputs(paths: list) -> list:
+    files = []
+    for p in paths:
+        path = Path(p)
+        if path.is_dir():
+            for child in sorted(path.rglob('*')):
+                if child.is_file() and child.suffix.lower() in ('.nef', '.jpg', '.jpeg'):
+                    files.append(child)
+        elif path.is_file():
+            files.append(path)
+    return files
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('inputs', nargs='+', help='One or more .NEF / .JPG files or directories')
+    ap.add_argument('--csv', type=Path, default=None, help='Write per-frame telemetry CSV to this path')
+    ap.add_argument('--summary', type=Path, default=None, help='Write per-burst summary CSV to this path')
+    ap.add_argument('--gap', type=float, default=1.2, help='Max inter-frame gap (seconds) within one burst')
+    ap.add_argument('--sharpness', action='store_true', help='Compute optical Tenengrad sharpness inside AF box (requires cv2/numpy)')
+    args = ap.parse_args()
+
+    files = collect_inputs(args.inputs)
+    if not files:
+        raise SystemExit('No .NEF or .JPG files found in the specified inputs.')
+
+    rows = [parse_photo(f, compute_sharpness=args.sharpness) for f in files]
+    rows.sort(key=lambda r: (r['shutter_count'] or 0, r['epoch_s'] or 0.0, r['file']))
+
+    bursts = group_into_bursts(rows, gap_seconds=args.gap)
+    burst_summaries = []
+    for idx, b_frames in enumerate(bursts, start=1):
+        bid = f'B{idx:02d}'
+        for seq_i, f in enumerate(b_frames):
+            f['burst_id'] = bid
+            f['frame_in_burst'] = seq_i
+        burst_summaries.append(summarize_burst(idx, b_frames))
+
+    if args.csv:
+        args.csv.parent.mkdir(parents=True, exist_ok=True)
+        fieldnames = ['burst_id', 'frame_in_burst'] + [k for k in rows[0].keys() if k not in ('burst_id', 'frame_in_burst')]
+        with args.csv.open('w', newline='', encoding='utf-8-sig') as fp:
+            writer = csv.DictWriter(fp, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    if args.summary:
+        args.summary.parent.mkdir(parents=True, exist_ok=True)
+        with args.summary.open('w', newline='', encoding='utf-8-sig') as fp:
+            writer = csv.DictWriter(fp, fieldnames=list(burst_summaries[0].keys()))
+            writer.writeheader()
+            writer.writerows(burst_summaries)
+
+    e7_total = sum(1 for r in rows if r['has_e7at'])
+    print(f'Parsed {len(rows)} photos across {len(bursts)} burst(s) | E7AT telemetry present: {e7_total}/{len(rows)}')
+    for s in burst_summaries:
+        extra = f" drv_ev={s['drive_cmd_events']} op={s['drive_opcodes'] or '-'}" if s['drive_cmd_events'] != '' else ''
+        print(
+            f"  [{s['burst_id']}] {s['first_file']}..{s['last_file']} (n={s['frames']}, ver={s['e7at_ver'] or '-'}) "
+            f"area={s['af_area']} sd={s['subject_detect']} a1={s['a1']} a3={s['a3_occ']}/{s['a3_mot']} "
+            f"| HW_p2p={s['hw_enc_p2p']} HW_rev={s['hw_enc_reversals']} POS_p2p={s['pos_p2p']} "
+            f"DEF_rms={s['def_rms']} lock%={s['lock_duty_pct']} ch={s['dominant_channel'] or '-'}{extra} "
+            f"hyb={s['hybrid_modes'] or '-'} eng1%={s['eng1_active_pct']} => {s['diagnosis']}"
+        )
+
+
+if __name__ == '__main__':
+    main()
