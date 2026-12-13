@@ -1,0 +1,280 @@
+{
+  "flat_sweep_peaks": {
+    "chart_afc_240": {
+      "n_frames": 299,
+      "argmax_bin": -708,
+      "centroid_top85": -690.1,
+      "top90_range": [
+        -720,
+        -630
+      ],
+      "half_max_range": [
+        -774,
+        -592
+      ],
+      "fwhm_steps": 182,
+      "max_val": 7835.5
+    },
+    "chart_afs_240": {
+      "n_frames": 299,
+      "argmax_bin": -716,
+      "centroid_top85": -690.4,
+      "top90_range": [
+        -720,
+        -630
+      ],
+      "half_max_range": [
+        -776,
+        -592
+      ],
+      "fwhm_steps": 184,
+      "max_val": 5714.8
+    },
+    "chart_widel_240": {
+      "n_frames": 299,
+      "argmax_bin": -708,
+      "centroid_top85": -690.5,
+      "top90_range": [
+        -720,
+        -630
+      ],
+      "half_max_range": [
+        -776,
+        -592
+      ],
+      "fwhm_steps": 184,
+      "max_val": 7928.6
+    },
+    "chart_hub_480": {
+      "n_frames": 299,
+      "argmax_bin": -716,
+      "centroid_top85": -693.0,
+      "top90_range": [
+        -720,
+        -632
+      ],
+      "half_max_range": [
+        -776,
+        -592
+      ],
+      "fwhm_steps": 184,
+      "max_val": 7127.2
+    },
+    "near_to_far_afc": {
+      "n_frames": 78,
+      "argmax_bin": -644,
+      "centroid_top85": -650.1,
+      "top90_range": [
+        -712,
+        -630
+      ],
+      "half_max_range": [
+        -752,
+        -608
+      ],
+      "fwhm_steps": 144,
+      "max_val": 7605.5
+    },
+    "far_to_near_afc": {
+      "n_frames": 217,
+      "argmax_bin": -708,
+      "centroid_top85": -708.1,
+      "top90_range": [
+        -720,
+        -694
+      ],
+      "half_max_range": [
+        -776,
+        -592
+      ],
+      "fwhm_steps": 184,
+      "max_val": 7835.5
+    }
+  },
+  "flat_locks": {
+    "afs_B23_pinpoint": {
+      "hw_med": -706.0,
+      "tg_afs_med": 5406.4
+    },
+    "afs_B24_pinpoint": {
+      "hw_med": -711.0,
+      "tg_afs_med": 5345.0
+    },
+    "afs_B25_widel": {
+      "hw_med": -717.0,
+      "tg_widel_med": 7375.4
+    },
+    "afc_B27_single": {
+      "hw_med": -728.0,
+      "hw_min": -729.0,
+      "hw_max": -724.0,
+      "tg_afc_med": 7467.7
+    },
+    "afc_B28_single": {
+      "hw_med": -727.0,
+      "hw_min": -728.0,
+      "hw_max": -727.0,
+      "tg_afc_med": 7503.6
+    }
+  },
+  "bird_sweep_peaks": {
+    "eye_core_96": {
+      "n_frames": 331,
+      "argmax_bin": 1126,
+      "centroid_top85": 1120.6,
+      "top90_range": [
+        1104,
+        1132
+      ],
+      "half_max_range": [
+        1076,
+        1184
+      ],
+      "fwhm_steps": 108,
+      "max_val": 4766.6
+    },
+    "eye_core_96_lapvar": {
+      "n_frames": 331,
+      "argmax_bin": 1126,
+      "centroid_top85": 1121.0,
+      "top90_range": [
+        1124,
+        1132
+      ],
+      "half_max_range": [
+        1094,
+        1156
+      ],
+      "fwhm_steps": 62,
+      "max_val": 1378.6
+    },
+    "eye_box_224": {
+      "n_frames": 331,
+      "argmax_bin": 1124,
+      "centroid_top85": 1117.9,
+      "top90_range": [
+        1104,
+        1132
+      ],
+      "half_max_range": [
+        1088,
+        1156
+      ],
+      "fwhm_steps": 68,
+      "max_val": 4843.3
+    },
+    "beak_160": {
+      "n_frames": 331,
+      "argmax_bin": 1096,
+      "centroid_top85": 1105.5,
+      "top90_range": [
+        1092,
+        1124
+      ],
+      "half_max_range": [
+        1056,
+        1156
+      ],
+      "fwhm_steps": 100,
+      "max_val": 1051.7
+    },
+    "temple_afpt_200": {
+      "n_frames": 331,
+      "argmax_bin": 1126,
+      "centroid_top85": 1117.9,
+      "top90_range": [
+        1104,
+        1132
+      ],
+      "half_max_range": [
+        1088,
+        1156
+      ],
+      "fwhm_steps": 68,
+      "max_val": 16942.0
+    },
+    "breast_256": {
+      "n_frames": 351,
+      "argmax_bin": 1152,
+      "centroid_top85": 1163.6,
+      "top90_range": [
+        1152,
+        1172
+      ],
+      "half_max_range": [
+        1140,
+        1194
+      ],
+      "fwhm_steps": 54,
+      "max_val": 11515.8
+    },
+    "wing_bar_256": {
+      "n_frames": 351,
+      "argmax_bin": 1172,
+      "centroid_top85": 1169.3,
+      "top90_range": [
+        1152,
+        1180
+      ],
+      "half_max_range": [
+        1140,
+        1194
+      ],
+      "fwhm_steps": 54,
+      "max_val": 18301.4
+    },
+    "eye96_near_to_far": {
+      "n_frames": 118,
+      "argmax_bin": 1132,
+      "centroid_top85": 1124.1,
+      "top90_range": [
+        1108,
+        1132
+      ],
+      "half_max_range": [
+        1068,
+        1188
+      ],
+      "fwhm_steps": 120,
+      "max_val": 4623.6
+    },
+    "eye96_far_to_near": {
+      "n_frames": 211,
+      "argmax_bin": 1126,
+      "centroid_top85": 1115.2,
+      "top90_range": [
+        1104,
+        1128
+      ],
+      "half_max_range": [
+        1076,
+        1184
+      ],
+      "fwhm_steps": 108,
+      "max_val": 4766.6
+    }
+  },
+  "bird_init_lock_B30_at_temple": {
+    "hw_vals": [
+      1139,
+      1139,
+      1246,
+      1246,
+      1246
+    ],
+    "tg_temple_vals": [
+      10813.82,
+      10690.46,
+      1808.08,
+      1765.65,
+      1753.92
+    ],
+    "tg_eye96_vals": [
+      4242.78,
+      4106.2,
+      773.3,
+      810.55,
+      802.29
+    ]
+  }
+}

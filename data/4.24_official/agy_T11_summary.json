@@ -1,0 +1,44 @@
+{
+  "n_bursts": 17,
+  "multiroi_hypothesis_D": {
+    "eye96_positive_bursts": 17,
+    "eye96_offset_median": 10.5,
+    "eye224_offset_median": 10.0,
+    "afbox_orig_offset_median": 10.0,
+    "head_ring_offset_median": 10.0,
+    "median_shift_eye96_minus_eye224": 0.0,
+    "median_shift_head_minus_eye96": 0.0
+  },
+  "tiles_total": 3651,
+  "by_zone_offset_vs_hmed": {
+    "eye_224": {
+      "n": 230,
+      "med_offset": -10.5,
+      "share_ge_minus3": 0.022,
+      "share_ge_zero": 0.017,
+      "share_r_gt_0p2": 0.0
+    },
+    "head_520": {
+      "n": 544,
+      "med_offset": -10.0,
+      "share_ge_minus3": 0.165,
+      "share_ge_zero": 0.101,
+      "share_r_gt_0p2": 0.006
+    },
+    "outer_1536": {
+      "n": 2877,
+      "med_offset": 3.0,
+      "share_ge_minus3": 0.646,
+      "share_ge_zero": 0.58,
+      "share_r_gt_0p2": 0.233
+    }
+  },
+  "clean_vs_occluded_outer": {
+    "clean_head_ge_m3": 0.212,
+    "clean_outer_ge_m3": 0.669,
+    "clean_outer_r_gt_0p2": 0.205,
+    "occl_head_ge_m3": 0.123,
+    "occl_outer_ge_m3": 0.629,
+    "occl_outer_r_gt_0p2": 0.255
+  }
+}

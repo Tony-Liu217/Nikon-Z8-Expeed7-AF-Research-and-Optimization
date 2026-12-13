@@ -1,141 +1,156 @@
-# Nikon Z8 / EXPEED 7 Bird AF Micro-Drift Research & Telemetry Toolkit
+# Nikon Z8 / EXPEED 7 Bird AF Micro-Drift Research & Read-Only Telemetry Toolkit (Study 2.0)
 
-[简体中文完整报告（默认）](README.md) · **English Overview & Reproduction Guide**
+[简体中文研究 2.0 首页（默认）](README.md) · **English Overview & Reproduction Guide** · [Full Chinese Technical Report](reports/Z8_EXPEED7_BirdAF_Study2_Technical_Report.md)
 
 ## Overview
 
-Many bird photographers shooting with the Nikon Z8 and sibling EXPEED 7 bodies notice a recurring pattern when photographing perched birds: the bird sits still, shutter speed is fast, and the green autofocus box stays locked on the bird's eye, yet half to two-thirds of a 20 fps burst looks slightly soft at 100% zoom. Opening those soft frames in Nikon NX Studio shows a green "In-Focus" box on every single shot.
+Bird photographers shooting with the Nikon Z8 and sibling EXPEED 7 bodies often encounter an elusive issue on perched birds: the bird sits still, shutter speed is high, and the green autofocus box stays locked on the bird's eye, yet several frames in a 20 fps `AF-C` burst turn noticeably soft at 100% view while Nikon NX Studio marks every single shot "In-Focus".
 
-To measure what happens inside the camera without changing how autofocus behaves, we built a strictly read-only observation firmware (`04.24`, tagged `E7AT v3`) on top of official Nikon Z8 firmware `C 3.11`. At the exact instant each photo is taken, this 1,356-byte patch copies 48 bytes of live internal autofocus state (the lens's 1000 Hz focus encoder position, sensor phase-defocus readings, sampling-window contrast, and issued motor commands) into an unused zero-padded region of the `.NEF` / `.JPG` `AFInfo2` metadata block.
+To observe what happens inside EXPEED 7's dedicated still-photo autofocus engine (`mode == 3`) without altering a single control threshold, register, flag, or motor command, we built two generations of strictly read-only observation firmware on top of official Nikon Z8 firmware `C 3.11`:
+- **`04.24` (`E7AT v3`, shutter-snapshot telemetry)**: Copies a 48-byte snapshot of the 1000 Hz hardware lens focus encoder (`hw_lens_enc`), phase-defocus summary, deadband state, and motor command target into unused zero-padded `AFInfo2[12..59]` bytes on every `.NEF` and `.JPG`.
+- **`04.28` / `04.29` (`E7AT v4`, solver-cycle-coherent telemetry + isolated `Shadow-S2` evaluator)**: Adds five read-only solver taps writing exclusively into an unreferenced boot-zeroed `.bss` window (`0xA04B88000..0xA04B880FF`) with atomic ping-pong commit, capturing the exact same AF-C solver tick's lens entry position (`H0`), raw `29x17` spatial PDAF target (`T_raw`), 64-frame temporally filtered target (`T_avg`), signed 32-bit deadband input (`q_scaled`), grid coordinates `(box_col, box_row)` vs `(win_col, win_row)`, motor deduplication hits, and zero-interference `Shadow-S2` counterfactual output.
 
-Across **1,651 controlled test captures in 34 bursts** (`data/4.24_official/`), we calibrated internal lens encoder steps into physical millimeters, tested every commonly recommended menu setting one by one, and traced the closed-loop mechanism behind stationary bird focus breathing.
+Across **7,918 formal controlled test captures** (plus 50 hardware smoke-test frames; 7,968 `.NEF / .JPG` files decoded), anchored by same-tripod bidirectional manual-focus (MF) optical ground-truth sweeps, 14-bit linear Bayer RAW green-channel cross-checks, two-stage subpixel VR registration, and three-point ARM64 firmware disassembly, **Study 2.0** overturns our retracted Study 1.0 "5 to 7 Hz servo limit-cycle" diagnosis and establishes the true physical and firmware mechanism. **No proprietary Nikon `.bin` or `.bi` firmware binaries are included or distributed.**
 
-This Phase-1 repository publishes our full findings, cleaned empirical CSV datasets, visual charts, zero-dependency `.NEF`/`.JPG` telemetry decoder, and reproducible build scripts for the `04.24` observation firmware. **No proprietary Nikon `.bin` firmware files are included or distributed.**
+![Intro visual: Real wild-bird burst showing focus shifting away from the perched bird's eye between adjacent frames](assets/intro_wild_bird_drift_comparison.png)
 
-![Intro visual: Real wild-bird burst showing focus drifting from the bird's eye to the tree trunk behind it](assets/intro_wild_bird_drift_comparison.png)
+> **Intro Visual**: Two adjacent frames from the same burst of a stationary perched bird. Frame A (left) resolves fine eye-ring feathers while the rear-right trunk blurs out; moments later in Frame B (right), the bird has not moved, yet the focal plane has shifted away from the eye, ruling out motion blur or camera shake `[Direct Observation]`.
 
-> **Intro Visual (What the Issue Looks Like in the Field)**: Two adjacent frames from the same burst of a completely stationary perched warbler. In Frame A (left), focus sits squarely on the bird's eye and head plumage while the diagonal tree trunk behind it blurs out naturally. Moments later in Frame B (right), the bird has not moved, yet its eye and feathers turn noticeably soft while bark texture on the rear-right trunk snaps into sharp focus.
+---
 
 ## Quick takeaways for bird photographers
 
-1. **The lens focus group physically oscillates during continuous AF-C bursts on stationary birds**: With `AF-S NIKKOR 500mm f/5.6E PF ED VR + FTZ` aimed at a clean, unobstructed perched-bird target, holding `AF-C` excites a continuous **5 to 7 Hz** back-and-forth focus oscillation spanning **84 to 126 encoder steps** (roughly **4.4x to 6.7x** the 45.7MP sharp depth of field, or **36 to 55 cm** of focus plane sweep at a 15 m shooting distance). Sharp keeper yield drops to **15% to 25%**, even though 100% of frames are tagged `FocusResult = 1 (In-Focus)` in EXIF.
-2. **Popular menu workarounds do not fix it**: Setting `a1` to `Focus` priority (`18%` keepers), maxing out `a3` Lock-On to `5 (Delayed) + Steady` (`22%` keepers), switching to `3D-Tracking` (`11%` keepers), or turning lens `VR` off (`16%` keepers) all failed to stop the oscillation. The camera's shutter-release "in-focus" permission window is several times wider than 45MP optical depth of field, and the firmware's stationary micro-correction threshold is hardcoded rather than controlled by `a3`.
-3. **Two field habits work immediately today**:
-   - **Decouple `AF-ON` once locked on a perched bird**: Use back-button focus (`a6 = AF-ON Only`). Hold `AF-ON` for ~0.3 to 0.5 s to acquire the bird's eye, then **lift your thumb off `AF-ON` while shooting the burst** (tap `AF-ON` briefly if the bird turns its head). Stopping continuous `AF-C` cuts the 5 to 7 Hz servo loop cold and restores **>90%** burst sharpness consistency.
-   - **Keep lens `VR` ON in `Sport` mode** during bursts, keep `a1 = Release`, and size a custom wide box (`Wide-C1`) close to the bird's head instead of holding `3D-Tracking` on stationary woodland birds.
+1. **Neither intrinsic lens front-focus nor a 5 to 7 Hz motor oscillation `[Direct Observation + Controlled Statistical Inference]`**  
+   On a flat radial Siemens-star chart (`sup1`), bidirectional manual-focus sweeps place the true optical peak of `AF-S NIKKOR 500mm f/5.6E PF ED VR + FTZ` at **`-710` to `-711` encoder steps** (14-bit linear RAW centroid `-711.0` steps). Three independent `AF-S` locks on the same tripod averaged **`-711.3` steps** (`< 2` steps error), and `AF-C` single-point held steady within `1` to `5` steps peak-to-peak. Do **not** dial negative AF Fine-Tune in camera menus. Furthermore, across **47** Nyquist-eligible stationary bird bursts tested with true-timestamp Lomb-Scargle periodograms against matched `AR(1)` red-noise surrogates, **`0 / 47` bursts** showed significant `5` to `7 Hz` periodicity (`min p = 0.107`).
+2. **Three-dimensional bird anatomy creates a one-sided near-ward pull `[Direct Observation + Controlled Statistical Inference]`**  
+   On a three-quarter-profile perched bird specimen at close range, bidirectional MF sweeps on two independent tripod stations (`sup1` 963 frames and `193NCZ_8` 293 frames) show that protruding chest plumage and high-contrast barred wing shoulders sit **`+23` to `+50` steps closer to the camera** than the tight eye core (`FWHM` roughly `62` to `88` steps, half-width `31` to `44` steps). Continuous `AF-C` does not oscillate symmetrically around the eye: it uses the eye focal plane as a far-side floor and drifts or jumps one-sidedly toward the nearer chest and wing planes. Across all three datasets (`|ΔH| >= 4` steps), **far-ward (`-`) moves improve eye sharpness `87.5%` to `97.1%` of the time**, whereas **near-ward (`+`) moves improve eye sharpness only `0.0%` to `13.0%` of the time**.
+3. **Cycle-coherent telemetry isolates the bias to the upstream spatial PDAF layer (`T_raw`) `[3-Point Verified Firmware Fact + Controlled Statistical Inference]`**  
+   Decomposing total focus error relative to the same-tripod MF eye peak (`H_eye = -10812.0` steps) into $(H - H_{\text{eye}}) = (T_{\text{raw}} - H_{\text{eye}}) + (T_{\text{avg}} - T_{\text{raw}}) + (H - T_{\text{avg}})$ shows that under `Wide-L + Birds` and `Wide-C1 + Birds` (despite a `100%` locked `216` to `238 px` viewfinder eye box), **the upstream spatial target `T_raw` is already biased near-ward by a median of `+18.0` and `+21.0` steps** (spiking up to `+69` steps) *before* entering the temporal ring. The **64-frame temporal filter (`T_avg - T_raw`) adds `0.0` steps of median bias** while actively shaving `27.6%` to `40.8%` off frame-to-frame target jitter, and **the static deadband plus USM motor (`H - T_avg`) adds `0.0` steps of median bias** (`840 / 840` active frames confirm `#0x0F00 = 3840` holds within `±3` steps and drives at `>= 4` steps). Switching to **`Single-Point` placed directly on the bird's eye** on the exact same framing drops `T_raw` to `+1.0` to `+5.0` steps (with lens position `H` holding `p2p = 4` steps and `T_raw` spanning `6` to `9` steps) and restores eye-core sharpness to **`101.1%` to `102.4%`** of the MF optical peak `[Direct Observation]`. This strongly points to the `29x17` spatial PDAF selection and neighbor-aggregation engine (`0x40DFF928 -> 0x40E15E58`) integrating phase contrast over an aperture wider than the displayed `~230 px` eye box `[Uncalibrated Hypothesis / Pending Test: internal multi-cell weight tables inside 0x40DFF928 remain to be disassembled line by line]`.
+4. **Actionable field technique today, and why model-only swaps or scalar deadband patches fall short `[Direct Observation + Controlled Statistical Inference]`**  
+   - **In the field**: Keep `AF Fine-Tune = 0`. Assign `Fn1`, `Fn2`, or lens `L-Fn` to **Hold for `Single-Point` AF**: when shooting close-range static perched birds where depth of field is razor-thin, hold the button and place the single box on the upper half of the eye/head away from the protruding chest, releasing instantly to return to `Wide-C1 / Wide-L + Birds` if the bird takes off. Alternatively, pair `a6 = AF-ON Only` with a **"tap `AF-ON` -> release for a short 10 to 15 frame burst -> re-tap"** cadence (and watch for `80` to `330 px` VR recentering drift dragging small AF boxes onto the chest on a tripod).  
+   - **Firmware findings**: Same-tripod A/B testing between stock Nikon subject models (`04.28`) and the optimized 7-model EXPEED 7 bundle (`04.29`, governed by `PCNNP744_V3.BIN` in `Birds` mode) showed `100.0%` eye-box lock on both and **no significant change in eye sharpness** (`Wide-C1` Mann-Whitney `p = 0.6765`). Meanwhile, our zero-risk hardware shadow rule `Shadow-S2` (holding only the first isolated static `db=1` near-step) blocked `0 / 93` (`0.0%`) far-ward occlusion recoveries, yet could not remove persistent per-tick `T_raw` bias (shadow median remained `+16.0` and `+21.0` steps) while causing `9.6%` single-tick holds during `db=1` transitions in continuous approaching tracking (`P12`, where `27.9%` of approaching frames still pass through `db=1`). `Shadow-S2` is therefore formally rejected for closed-loop patching in favor of upstream spatial-aperture shadow exploration (`Shadow-S1`) `[Uncalibrated Hypothesis / Pending Test]`.
 
-## 1. Research methodology: why EXIF hides the drift and how the `04.24` black-box works
+> [!NOTE]
+> **Scientific Self-Correction: Five Study 1.0 Claims Formally Retracted in Study 2.0**  
+> Using 6,267 new captures and our automated statistical audit gate (`firmware_telemetry/empirical_audit_gate.py`), Study 2.0 formally retracts five erroneous claims from the earlier 1,651-frame Study 1.0 release:
+> 1. **Retracted: `1 step = 5.14 µm`, `18.9-step sharp DoF`, and centimeter sweep tables**. Nikon's coarse EXIF distance buckets span up to **`2,132` encoder steps inside a single bin**, and thin-lens regression leaves a **`637.8`-step max residual** (`33.8x` the `18.9`-step target scale, failing Gate `G3` despite `R = 0.9858`). Study 2.0 reports all displacements strictly in native encoder steps anchored to same-tripod bidirectional MF optical sweeps.
+> 2. **Retracted: `±2.9-step overly narrow static deadband`**. Hardware capture of `q_scaled` across `840 / 840` active frames proves `#0x0F00` (`3840`), selected via `u16[P30+2]`, holds `100%` at `<= 3` steps and drives `100%` at `>= 4` steps.
+> 3. **Retracted: `Zero temporal filtering + 1.0x unfiltered unit gain`**. Upstream function `0x40E121A8` maintains a 64-frame history shift ring and multi-stage temporal smoother (`T_avg`) that reduces frame-to-frame target jitter by `27.6%` to `40.8%` with `0.0` median bias.
+> 4. **Retracted: `35 ms loop delay exciting a 5 to 7 Hz servo limit cycle`**. `drive_age_ms` stays `33` to `35 ms` even during 28-frame zero-motion flat-chart deadlocks (it measures evaluation cadence age, not mechanical lag), `0 / 47` static bird bursts beat an `AR(1)` red-noise null (`G5`), and the old symmetric bell curve was an artifact of taking unsigned `|H - opt|` against an in-sample maximum (`G4`).
+> 5. **Retracted: `Widen deadband to 0x2400 + 0.375x gain damping` patch proposal**. Because focus is pulled one-sidedly near-ward, symmetric deadband widening or gain reduction blocks `94%` to `97%` beneficial far-ward eye-recovery moves (`G6`) and degrades `db=1` approaching transitions.
 
-Standard Nikon `.NEF` and `.JPG` EXIF metadata hides centimeter-scale focus drift behind two blind spots. First, Nikon's binary `FocusResult = 1 (In-Focus)` tag uses a very forgiving window and stays green across wide defocus excursions that already ruin 45.7MP detail. Second, the standard `LensData` focus-distance byte uses coarse logarithmic buckets: with a 500mm lens at 17 to 20 meters, adjacent integer values jump straight from **`16.79 m` to `19.95 m`** (`3.16 m` per step), whereas 45.7MP sharp depth of field at `f/5.6` is only about `10 cm`.
+> [!IMPORTANT]
+> **Four-Tier Evidence Tags & Unit Convention**  
+> Every claim in this repository carries one of four explicit evidence boundaries:
+> - **`[Direct Observation]`**: Raw encoder integers, firmware instruction literals, or registered sharpness readings read directly from captures/binaries by reproducible scripts;
+> - **`[3-Point Verified Firmware Fact]`**: Software data/control flow verified across upstream writer, local gate, and downstream consumer in Z8 `C 3.11` (`eg2070_0311b0.bi`), with any untraced branch explicitly marked `untraced`;
+> - **`[Controlled Statistical Inference]`**: Findings anchored to same-tripod MF optical ground truth or odd/even out-of-sample splits after background shot-noise subtraction and two-stage subpixel VR registration;
+> - **`[Uncalibrated Hypothesis / Pending Test]`**: Candidate sub-mechanisms or future shadow rules awaiting direct verification.  
+>
+> All focus positions are reported in native `hw_lens_enc` **steps** (**`+` = nearer to camera, `-` = farther from camera**), without conversion into `µm / mm / cm` or uncalibrated "absolute `%` keeper yield".
 
-To observe the Z8's dedicated `100 Hz` still-photo autofocus engine directly on real hardware without altering a single control decision, `04.24` (`E7AT v3`) hooks three metadata capture sites, saves and restores full CPU register and flag state, and copies 48 bytes into `AFInfo2[12..59]` (skipped by in-camera playback, NX Studio, Adobe Camera Raw, and ExifTool):
-1. **1000 Hz live hardware lens focus encoder (`hw_lens_enc`)** read from the mount DMA ring buffer on both native Z and FTZ lenses;
-2. **Phase-detection defocus residual (`pdaf_final_def`) and sampling-window contrast (`pdaf_contrast_span` / `cspan`)**;
-3. **Servo deadband decision state** (`0 = holding inside deadband`, `1 = zero-speed static error drive`, `2 = velocity prediction lead`, `3..5 = dynamic tracking`) and target velocity;
-4. **Issued lens motor command opcode**, target position, and elapsed milliseconds since the last motor drive (`drive_age_ms`).
+---
 
-## 2. Experimental setup, optical calibration, and chart walkthrough
+## 1. Datasets (7,918 formal captures) and noise/VR measurement controls
 
-### Three controlled indoor target scenes (`Figure 1`)
+![Indoor controlled AF test bench scenes](assets/fig1_test_targets_setup.png)
 
-We captured 34 controlled bursts (1,651 frames: 1,486 `.NEF` + 165 `60 fps` `.JPG`) indoors under constant lighting from a tripod at fixed distances (`5.01 m` primary bench and `8.91 m` distant small-box station), using `AF-S NIKKOR 500mm f/5.6E PF ED VR + FTZ` (30 bursts, 1,452 frames) and a native Z-mount stepping-motor comparison lens `Viltrox AF 50mm f/2.0 Z` (4 bursts, 199 frames):
+| Dataset & Repo Path | Firmware | Captures | Core Experimental Scope |
+| :--- | :---: | :---: | :--- |
+| **Dataset I: Broad Mode Matrix**<br/>[`data/4.24_official/`](data/4.24_official/) | `04.24`<br/>(`E7AT v3`) | **`1,651`**<br/>(`1,608` steady / `34` bursts) | `500PF+FTZ` (30 bursts) & `Viltrox 50/2 Z` (4 bursts); flat chart, clean 3D bird, foreground-occluded bird; `AF-S`, `Single`, `Wide-C1`, `Wide-L`, `3D`, `a1/a3/VR`, `10/20/60 fps` |
+| **Dataset II: MF Optical Truth & Spatial Isolation**<br/>[`data/phase2_optical_truth_and_isolation/`](data/phase2_optical_truth_and_isolation/) | `04.24`<br/>(`E7AT v3`) | **`4,773`**<br/>(`sup0` 15 + `sup1` **3,718** MF sweeps + `sup234` **1,040** / `23` bursts) | Same-tripod bidirectional MF sweeps on flat Siemens star + `AF-S/AF-C` relocks; bidirectional MF sweeps across 3D bird anatomy; 3D bird vs tilted 2D iPad; `Single / Wide-C1 / Wide-L` x `Birds` On/Off; `AF-ON` release freeze |
+| **Dataset III: Pipeline Decomposition, Dynamic & CNN A/B**<br/>[`data/phase3_e7at_v4_pipeline_and_ab/`](data/phase3_e7at_v4_pipeline_and_ab/) | `04.28` (stock) &<br/>`04.29` (`PCNNP744_V3`)<br/>(`E7AT v4`) | **`1,494` measured**<br/>(**`1,236` cleaned** / `24` bursts `P01-P24`) | `G0` same-tripod MF sweep (`293` frames); `GA` static `Wide-L / Wide-C1 / Single-Point` on eye; `GB1` longitudinal approach/recede/oscillation; `GB2` repeated foreground sweep occlusion; `GC` untouched-tripod `04.28 vs 04.29` bird CNN A/B |
 
-![Figure 1: Three controlled indoor AF test targets and occlusion setups](assets/fig1_test_targets_setup.png)
+**Four measurement quality gates `[Direct Observation + Controlled Statistical Inference]`**:
+1. **Two-stage coarse-to-fine subpixel VR registration**: Compensates `81.7 px` median (`330.4 px` max) within-burst VR optical drift (`0.993` to `0.999` per-burst median correlation). Across `133` frozen frames (`AF-ON` released, `db=7, ΔH=0`), eye sharpness `CV` is just **`4.03%`** with zero motion-blur correlation (`r = +0.052`).
+2. **Per-frame flat-background noise subtraction (`DoG_net`)**: Subtracts per-frame high-ISO shot noise (`ISO 1000-2500`) measured on a quiet `160x160 px` background patch, driving residual noise at `>= 300` steps defocus to **`0.00%` (`0.0000`)**.
+3. **221-frame 14-bit linear Bayer RAW green-channel verification**: Matches embedded full-size preview `DoG_net` at `r = 0.9945` (flat chart), `0.9943` (wing), and `0.9733` to `0.9800` (eye core), agreeing on the bird-eye optical peak within **`1` step** (`+1124` vs `+1125` steps).
+4. **Cross-stream temporal alignment (`G2`)**: **`44 / 45`** moving bursts (all `44` `20 fps` `.NEF` bursts across Datasets I, II, and III) peak at **`lag = 0`**, with only `60 fps` `.JPG` burst `B27` exhibiting a `-3` frame (`~50 ms`) encoding pipeline offset.
 
-> **Figure 1**: Real capture scenes used across the 34 bursts. **Scene A (left)** is a high-contrast radial Siemens-star and line-pair flat calibration chart (`L0`, `L1`, `L7-Fixed`). **Scene B (center)** is a perched budgerigar model with realistic fine plumage and small dark eye against a clean, unobstructed background (`L2`, `L5`, `L6`, `L7-Birds`, `L8`). **Scene C (right)** places hanging cables, a vertical metal rod, and nearby high-contrast foreground objects ~15 to 19 cm in front of the same bird target (`L3`, `L4a-L4d`) to simulate woodland twigs crossing in front of a perched bird.
+---
 
-### Optical calibration and empirical sharpness bell curve (`Figure 2`)
+## 2. Five-figure visual summary of Study 2.0
 
-![Figure 2: Optical calibration and empirical sharpness bell curve](assets/fig2_optical_calibration_and_bell_curve.png)
+### Figure 1: Flat-target zero bias, 3D anatomical depth offset, directional asymmetry, and red-noise spectrum
+![Figure 1: Physical ground truth of perched-bird AF-C micro-drift](assets/study2_fig1_phenomenon_and_3d_optical_truth.png)
 
-> **Figure 2**: **Figure 2A (left)** calibrates `AF-S 500mm f/5.6E PF` hardware encoder steps against physical focus distance (`1 step = 5.14 µm` image-plane focus shift, `R = 0.977`). **Figure 2B (right)** plots measured bird-eye optical sharpness against focus encoder error (`r = -0.947` to `-0.977`), contrasting the firmware's narrow `±2.9 step` stationary deadband (green strip) with actual `±9.5 step` 45.7MP depth of field (blue band).
+- **Panel A**: Flat Siemens-star MF sweep peak (`-710` to `-711` steps) vs same-tripod `AF-S` (`-711.3` steps) and `AF-C` single-point (`-727` to `-728` steps, `p2p = 1..5` steps) rules out intrinsic lens/FTZ front-focus `[Direct Observation + Controlled Statistical Inference]`.
+- **Panel B**: Bidirectional MF sweeps on the 3D bird specimen prove protruding chest feathers and barred wing shoulders peak **`+23` to `+50` steps nearer** than the eye core (`sup1`: eye `+1124` vs breast `+1163.6` and wing `+1172`; `193NCZ_8`: eye `-10812` vs chest `-10784`). Across `24x24` local tiles (`1536x1536 px`), `0 / 230` (`0.0%`) tiles inside the `224x224 px` eye box sharpen when focus moves near-ward.
+- **Panel C & D**: Far-ward (`-`) moves improve eye sharpness `87.5%` to `97.1%` of the time while near-ward (`+`) moves improve it only `0.0%` to `13.0%` of the time (`G6`), and `0 / 47` bursts exceed `AR(1)` red noise in `5` to `7 Hz` (`G5`, `min p = 0.107`).
 
-At `f/5.6` on the Z8's `4.35 µm` pixels, the 2-pixel Nyquist sharp depth of focus is **always `18.9 steps` (`±9.5 steps`)** regardless of shooting distance:
+### Figure 2: Three-stage internal EXPEED 7 pipeline decomposition (`E7AT v4`)
+![Figure 2: E7AT v4 three-stage causal decomposition](assets/study2_fig2_e7at_v4_pipeline_causal_decomposition.png)
 
-| Subject distance (`500mm f/5.6`) | Object-space shift per step | 45.7MP sharp zone (`18.9 steps` / `±9.5 steps`) | Measured stationary bird AF-C swing (`84 to 126 steps`) | Ratio to sharp depth of field |
-| :---: | :---: | :---: | :---: | :---: |
-| **`5.0 m`** (primary bench) | `0.42 mm` | **`7.9 mm`** (`±4.0 mm`) | **`3.5 to 5.3 cm`** | **`4.4x to 6.7x`** |
-| **`8.9 m`** (distant small box) | `1.46 mm` | **`2.8 cm`** (`±1.4 cm`) | **`10.9 cm`** (`75 steps` measured) | **`4.0x`** |
-| **`15.0 m`** (woodland songbird) | `4.33 mm` | **`8.2 cm`** (`±4.1 cm`) | **`36.3 to 54.5 cm`** | **`4.4x to 6.7x`** |
-| **`20.0 m`** (perched raptor / wader) | `7.82 mm` | **`14.8 cm`** (`±7.4 cm`) | **`65.7 to 98.6 cm`** | **`4.4x to 6.7x`** |
+- **Panels A, C & D**: On untouched tripod `193NCZ_8 + 194NCZ_8` (`H_eye = -10812.0` steps), `Wide-L + Birds` (`A1`) and `Wide-C1 + Birds` (`A2`) enter the pipeline with **`T_raw - H_eye` already at `[+11.0, +18.0, +32.0]` and `[+10.0, +21.0, +51.0]` steps** (`[P05, P50, P95]`), whereas `T_avg - T_raw` has **`0.0` median bias** (actively damping `A2` `P95` spikes from `+51` down to `+37` steps) and `H - T_avg` has **`0.0` median bias** `[Direct Observation + 3-Point Verified Firmware Fact]`.
+- **Panel B**: Across **`840 / 840` (`100.0%`)** active `AF-C` cycles, `1` encoder step equals `~1,000` `q_scaled` units (`[1000.0 .. 1025.7]`), proving `#0x0F00` (`3840`) holds `db=0` at `<= 3` steps and triggers `db=1` at `>= 4` steps.
 
-### Four-stage causal contrast (`Figure 3`)
+### Figure 3: Spatial aperture isolation spectrum and same-tripod 1:1 `.NEF` crops
+![Figure 3: Spatial aperture spectrum and 1:1 RAW pixel evidence](assets/study2_fig3_spatial_isolation_and_real_crops.png)
 
-To keep chart axes compact, Figures 2 through 5 label our 16 experimental conditions `L0` through `L8` (`B01` through `B34`):
+- On identical central framing (`P07-P11`, where anchor cell `win = (14, 8)` for `P07, P09, P10, P11`), switching from `Wide-C1 + Birds` (`T_raw` median `+21` steps; `P08` frame 21 `_DSC0607.NEF` jumping to `+40` steps where eye softens to `110.2` and chest sharpens to `103.3`, **Panel D**) to **`Single-Point` on the eye** (`P10` `Birds`: `T_raw` `+5.0` steps, `101.1%` of MF eye peak; `P11` `Off`: `T_raw` `+1.0` step, lens position `H` `p2p = 4` steps, **`102.4%` of MF eye peak**, **Panel B**) eliminates the upstream spatial pull `[Direct Observation + Controlled Statistical Inference]`.
 
-![Figure 3: Four-stage comparison from flat chart lock to bird target oscillation](assets/fig3_l0_l1_l2_l3_mechanism_contrast.png)
+### Figure 4: Longitudinal dynamic tracking, foreground occlusion recovery, and `Shadow-S2` evaluation
+![Figure 4: Dynamic tracking, occlusion recovery, and Shadow-S2 hardware shadow audit](assets/study2_fig4_dynamic_tracking_and_occlusion_safety.png)
 
-> **Figure 3**: Focus encoder time series across four progressive target conditions: Row 1 on the flat chart (Figure 1A), Row 2 on the unobstructed bird target (Figure 1B), and Rows 3 and 4 on the foreground-occluded bird target (Figure 1C).
+- Longitudinal tracking (`P12-P15`, up to `±1,270 steps/s`) transitions into `db=2` (`VEL_PRED_LEAD`) and `db=3..5` (`TRACK_FOLLOW`), **yet `29 / 104` frames (`27.9%`) of continuous approaching burst `P12` still pass through `db=1` with a `216x216 px` tight eye box** `[Direct Observation]`.
+- Foreground occlusion sweeps (`P16-P19`, `13` episodes) recover in **`40` to `150 ms`** after brief `1-4` frame sweeps (`10/13`) and **`340` to `760 ms`** after deep `+814..+945` step hijacks (`3/13`). `Shadow-S2` blocked **`0 / 93` (`0.0%`)** far-ward recoveries, but left static median bias at `+16.0` / `+21.0` steps and held `9.6%` of `P12` approaching frames, leading to its formal rejection for closed-loop motor use.
 
-1. **Figure 3, Row 1 (`L1` / `B03`, AF-C single-point on Figure 1A flat chart, Subject Detection Off)**: Starting heavily defocused at `+2785`, AF-C pulled into focus (`-94`) within 0.55 s and then held **0 steps of movement across 28 consecutive frames (1.4 s)** while `AF-ON` remained pressed. This ruled out any periodic wobble timer in Z8 still-photo AF-C.
-2. **Figure 3, Row 2 (`L2` / `B06`, AF-C `Wide-C1 + Birds` on Figure 1B clean bird target)**: Switching from the geometric chart to realistic bird plumage caused phase-window contrast (`cspan`) to drop **12.4x** (`22,513` down to `1,818`) and single-frame phase jitter to jump **5.9x** (`7` up to `41`). Over 70% of frames poked outside the narrow `±2.9 step` deadband (red dots), driving a **92-step peak-to-peak oscillation** (11 reversals in 1.5 s) that dragged bird-eye sharpness (green dashed curve) up and down in lockstep.
-3. **Figure 3, Row 3 (`L3` / `B08`, Figure 1C foreground-occluded bird target)**: The AF box stayed on the bird's eye, yet foreground cable and rod edges leaked into the phase correlation window, causing 26 reversals in 2.5 s (`81 steps` p2p). Foreground sharpness tracked encoder position at `r = +0.974` and flipped in anti-phase with bird-eye sharpness (`r = -0.850`).
-4. **Figure 3, Row 4 (`B09` vs `B14`, full foreground focus hijack)**: When foreground contrast dominated the window, focus jumped `+374 to +450 steps` (`16 to 19 cm` forward at 5 m) onto the foreground obstacle for nearly a second, even with `a3` set to `5 (Delayed) + Steady` (`B14`).
+### Figure 5: Same-tripod stock bird CNN (`04.28`) vs `PCNNP744_V3` (`04.29`) A/B test
+![Figure 5: Stock bird CNN vs optimized PCNNP744_V3 same-tripod A/B test](assets/study2_fig5_cnn_model_ab_0428_vs_0429.png)
 
-### 1:1 RAW pixel evidence (`Figure 4`)
+- On untouched tripod `196NCZ_8` (`261` frames), both models achieved `100.0%` tight eye-box lock; under `Wide-C1 + Birds`, eye-core sharpness `[P10, P50, P90]` was `[83.8, 101.1, 110.0]` (`04.28`) vs `[83.9, 99.2, 110.4]` (`04.29`, **Mann-Whitney `p = 0.6765`**), confirming that once the eye box is locked, the bottleneck sits downstream of IPU CNN weights at the `0x40DFF928` spatial PDAF aggregation interface `[Direct Observation + Controlled Statistical Inference]`.
 
-![Figure 4: 1:1 pixel crops showing 0.2s micro-drift and dual-plane focus hijack](assets/fig4_real_nef_visual_crops_evidence.png)
+*(Note on menu settings `a1`, `a3`, and `VR` across Dataset I: because AF-area modes and framing varied across historical groups, we strictly report that none eliminated wide-area near-ward bias and leave fine relative menu rankings undetermined. Likewise, we do not divide raw encoder steps across heterogeneous `500mm` FTZ and `50mm` Z-mount lenses.)*
 
-> **Figure 4**: 1:1 native pixel crops from `.NEF` captures. **Top row**: Figure 1B clean bird target drifting from tack-sharp to heavily soft within `0.20 seconds`. **Bottom row**: Figure 1C burst swapping focus between the bird's eye (`_DSC3637.NEF`) and the foreground obstacle (`_DSC3652.NEF`).
+---
 
-- **Figure 4, Top row (`L2` / `B06`)**: Frame `#6` (`enc = 764`) resolves individual eye-ring feathers (`sharpness = 6031`), whereas frames captured 0.1 to 0.2 s earlier at `+15`, `+34`, and `+84 steps` lose up to **85%** of their feather detail despite carrying `EXIF FocusResult = 1`.
-- **Figure 4, Bottom row (`L3` / `B09`)**: At `enc = -46`, the bird eye is sharp and the foreground object is blurred out; 0.75 s later at `enc = +332`, bird sharpness collapses 31x while the foreground obstacle sharpens 35x.
+## 3. Limitations and safety disclaimer
 
-### Full 16-group matrix and 60 fps waveform (`Figure 5`)
+1. **Controlled indoor bench vs live outdoor ecology**: All 7,918 formal captures were recorded indoors to enable exact subpixel registration and bidirectional MF ground-truth anchoring. Live woodland birds, atmospheric shimmer at 20 to 50 m, wind-blown twigs, and native Nikon Z super-telephoto lenses (`Z 600mm f/6.3 VR S`, `Z 180-600mm`, `Z 400mm f/4.5`) merit follow-up `04.28` field telemetry.
+2. **Zero proprietary binaries & experimental hardware risk**:
+   - **No firmware redistribution**: This repository distributes **zero Nikon firmware images (`.bin` / `.bi`) or CNN weight binaries** and is unaffiliated with Nikon Corporation.
+   - **Use at your own risk**: Although `04.24` (`E7AT v3`) and `04.28` (`E7AT v4`) are strictly read-only with respect to autofocus control and verified via Capstone round-trip disassembly and exact byte-diff isolation, flashing any unofficial firmware carries inherent risks of data loss, voided warranty, or permanent hardware damage. Provided under GPL-3.0 with **NO WARRANTY** (see [`LICENSE`](LICENSE)).
 
-![Figure 5: 16-group matrix benchmark and 10/20/60fps oscillation waveform](assets/fig5_full_matrix_benchmark_and_frequency.png)
+---
 
-> **Figure 5**: **Figure 5A (top-left)** compares steady-state focus encoder swing across all 16 groups against the `18.9-step` sharp budget. **Figure 5B (top-right)** shows sharp keeper (`>=80%` P95, green), mildly soft (`65%-80%`, yellow), and soft reject (`<65%`, red) proportions. **Figure 5C (bottom)** overlays `60 fps`, `20 fps`, and `10 fps` trajectories on the same millisecond timeline.
+## 4. Decoding captures, running audit gates, and reproducing `04.28` / `04.29` / `04.24` locally
 
-- **Figures 5A & 5B**: Across all `500mm f/5.6 PF + FTZ` bird-target groups (`L2` through `L8`), steady-state focus swing exceeded the `18.9-step` sharp zone by 2x to 11x, keeping sharp keeper rates between **11% and 25%**. Turning lens `VR` off (`L6a-Off`) increased frame-to-frame micro-vibration 7x (`~6 px` to `36-43 px`) and pushed peak drift to `217 steps`, while `VR = Sport` produced the slowest reversal rate (`5.0/s`) and highest peak sharpness. By comparison, the Z-mount stepping-motor lens (`L7`, `Viltrox AF 50/2.0 Z`, driven via native absolute target commands `ABS_TARGET`) swung only **12 to 20 steps** (`56%` sharp keepers, `11%` heavy blur).
-- **Figure 5C (`10 fps` vs `20 fps` vs `60 fps`)**: Because the Z8 uses an electronic shutter with zero mechanical shock, shooting at `60 fps` (`16.6 ms` per frame, matching 1 AF evaluation per photo) directly resolved the **5 to 7 Hz (`140 to 200 ms` period, 8 to 12 frames per cycle) continuous servo oscillation wave**. At `20 fps` (`50 ms`), that wave is undersampled into a 2 to 4 frame sawtooth.
-
-## 3. Root cause diagnosis and Phase-2 optimization preview
-
-### Why the loop oscillates on stationary birds
-
-Hardware telemetry across all 1,651 frames ruled out periodic contrast-wobble timers (`0` wobble commands issued) and ruled out false velocity-predictor triggers (`VEL_PRED_LEAD` fired on only **1 of 1,608** steady frames; **99.94%** of reversals came from the zero-velocity stationary correction branch `STATIC_ERR_DRIVE`).
-
-The oscillation comes from a three-part closed-loop mismatch on stationary low-contrast subjects. First, a small bird eye and fine plumage yield ~12x weaker phase contrast than a printed test chart, while the sensor's minimum phase-correlation strip extends slightly beyond the visible green box into neighboring background or twig edges, introducing `±5 to ±8 steps` of natural frame-to-frame measurement ripple. Second, although `±5 to ±8 steps` already sits inside the 45.7MP sharp depth of field (`±9.5 steps`, Figure 2B), the Z8 still-photo servo hardcodes its zero-speed deadband to **`±15 µm` (`±2.9 steps`)** (and `±5 µm` / `±1.0 step`), more than 3x narrower than optical depth of field. Third, whenever a single `10 ms` reading pokes past `±2.9 steps`, the firmware immediately issues an unfiltered **100% full-step motor command** (using relative step pulses `STEP_TO_TARGET` on FTZ F-mount ultrasonic lenses). With a measured median drive lag of `34 ms` (`~35 to 50 ms` total sensor-to-motor turnaround), a unit-gain feedback loop naturally overshoots and oscillates at $f \approx 1 / (4 \times 0.04\text{ s}) \approx 6.2\text{ Hz}$, matching Figure 5C.
-
-### Phase-2 non-invasive firmware damping direction
-
-Because flying-bird tracking (`target_velocity != 0`) uses a separate dynamic branch in firmware, Phase 2 plans to test a minimal, reversible 3-part damping refinement restricted exclusively to **already-locked, zero-velocity stationary targets**:
-1. **Depth-of-field-aligned hysteresis deadband**: Widen the stationary start-drive threshold when locked (`af_focus_status == 2` and `velocity == 0`) from `±2.9 steps` to roughly `±6 to 7 steps` (still well inside `±9.5 steps` sharp half-DoF), while keeping the stop-convergence threshold at `±2.9 steps`.
-2. **2-tick (`10 ms`) directional confirmation**: Require two consecutive `100 Hz` evaluations exceeding the stationary deadband in the same direction before initiating a zero-speed micro-drive, rejecting single-frame twig spikes with `0 ms` impact on dynamic Bird-in-Flight tracking.
-3. **Small-step proportional under-relaxation on FTZ**: For small stationary adjustments (`<= 60 steps`) on FTZ lenses, step `0.375x` (`3/8`) of the measured residual per command instead of `1.0x`, breaking the 5 to 7 Hz overshoot loop while keeping large defocus pulls (`> 60 steps`) at 100% full speed.
-
-## 4. Limitations and safety disclaimer
-
-1. **Controlled indoor static targets**: All 1,651 frames in `data/4.24_official/` were shot indoors under constant lighting on static targets at `5.01 m` and `8.91 m` to isolate camera and lens variables. Outdoor lighting, distant atmospheric shimmer, wind-moved foliage, and live perched/flying birds require follow-up field validation.
-2. **Focal-length gap in Z-mount lens comparison**: Our primary lens was `AF-S 500mm f/5.6E PF + FTZ`, while the Z-mount comparison used a `Viltrox AF 50mm f/2.0 Z` (`10x` shorter focal length). Follow-up testing with a native Nikon Z super-telephoto (`Z 600mm f/6.3 VR S`, `Z 180-600mm`, or `Z 400mm f/4.5`) on the same bench is needed to separate protocol gains from focal-length and actuator differences.
-3. **Single body & firmware baseline**: Tested on one Nikon Z8 body based on official firmware `C 3.11`. Do not extrapolate exact thresholds to other EXPEED 7 models or firmware versions without measurement.
-4. **No firmware redistribution & experimental hardware risk**:
-   - **Zero proprietary binaries**: This repository distributes **no Nikon firmware binaries (`.bin` / `.bi`)**. It is an independent research project unaffiliated with and unendorsed by Nikon Corporation.
-   - **Use at your own risk**: Although `04.24` (`E7AT v3`) is strictly read-only with respect to autofocus control, building or installing any unofficial firmware carries inherent risks of data loss, voided warranty, camera malfunction, or permanent hardware damage. Never use experimental firmware on critical assignments. Provided under GPL-3.0 with **NO WARRANTY**.
-
-## 5. Decoding photos and reproducing the `04.24` telemetry firmware locally
-
-### Decode `.NEF` / `.JPG` telemetry captures (zero third-party dependencies)
+### Decode `.NEF` / `.JPG` telemetry (`E7AT v1` through `v4`, Python 3.10+ stdlib only)
 
 ```bash
-# Decode 48-byte E7AT telemetry + menu settings (Python 3.10+ standard library only)
-python firmware_telemetry/af_telemetry_decode.py /path/to/DCIM/100NZ_8 \
-  --csv my_frames.csv \
-  --summary my_bursts.csv
+# Decode 48-byte telemetry (including E7AT v4 H0, T_raw, T_avg, q_scaled, 29x17 grid, Shadow-S2)
+python firmware_telemetry/af_telemetry_decode.py /path/to/DCIM/194NCZ_8 \
+  --csv my_v4_frames.csv \
+  --summary my_v4_bursts.csv
 
 # Optional: also compute AF-box optical sharpness (requires opencv-python and numpy)
-python firmware_telemetry/af_telemetry_decode.py /path/to/DCIM/100NZ_8 \
-  --csv my_frames.csv \
-  --summary my_bursts.csv \
+python firmware_telemetry/af_telemetry_decode.py /path/to/DCIM/194NCZ_8 \
+  --csv my_v4_frames.csv \
+  --summary my_v4_bursts.csv \
   --sharpness
 ```
 
-### Build and verify `Z_8_0424.bin` locally
+### Reproduce Study 2.0 statistical summaries and `G1-G6` audit gates
+
+```bash
+python firmware_telemetry/reproduce_study2_statistics.py
+
+python firmware_telemetry/empirical_audit_gate.py
+python firmware_telemetry/empirical_audit_gate.py \
+  --telemetry-csv data/phase2_optical_truth_and_isolation/phase2_sup234_fine_noise_clean.csv \
+  --measured-csv data/phase2_optical_truth_and_isolation/phase2_sup234_fine_noise_clean.csv \
+  --target-scale-steps 80
+python firmware_telemetry/empirical_audit_gate.py \
+  --telemetry-csv data/phase3_e7at_v4_pipeline_and_ab/phase3_v4_static_audit_view.csv \
+  --measured-csv data/phase3_e7at_v4_pipeline_and_ab/phase3_v4_static_audit_view.csv \
+  --target-scale-steps 80
+```
+
+### Deterministically build and verify `Z_8_0428.bin`, `Z_8_0429.bin`, and `Z_8_0424.bin`
 
 1. Obtain official **Nikon Z8 firmware `C 3.11` (`Z_8_0311.bin`)** directly from Nikon (`99,051,117` bytes, SHA-256: `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`).
-2. Download and extract [`NikonFirmwarePatch-v0.5.1-toolkit.zip`](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/tag/v0.5.1) (used for Z8 container unpack/repack and independent integrity verification).
-3. Install `capstone==5.0.7` and run the deterministic builder:
+2. Download and extract [`NikonFirmwarePatch-v0.5.1-toolkit.zip`](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/tag/v0.5.1) (and optionally [`XinmiaoZhao/expeed7-models`](https://github.com/XinmiaoZhao/expeed7-models) only if building `04.29` `models-only`).
+3. Install `capstone==5.0.7` and build:
 
 ```bash
 python -m venv .venv
@@ -143,16 +158,39 @@ python -m venv .venv
 # macOS / Linux:      source .venv/bin/activate
 python -m pip install -r firmware_telemetry/requirements.txt
 
+# Primary Study 2.0 stock-model cycle-coherent telemetry firmware: Z_8_0428.bin (E7AT v4)
+python firmware_telemetry/af_telemetry_v4_build.py \
+  --firmware /path/to/Z_8_0311.bin \
+  --toolkit /path/to/NikonFirmwarePatch-v0.5.1 \
+  --mode stock \
+  --version 04.28 \
+  --tag t5 \
+  --output build/0428
+
+# Optional A/B model-swap telemetry firmware: Z_8_0429.bin (E7AT v4 + PCNNP744_V3)
+python firmware_telemetry/af_telemetry_v4_build.py \
+  --firmware /path/to/Z_8_0311.bin \
+  --toolkit /path/to/NikonFirmwarePatch-v0.5.1 \
+  --models /path/to/expeed7-models \
+  --mode models-only \
+  --bird v3 \
+  --version 04.29 \
+  --tag t5 \
+  --output build/0429
+
+# Legacy Study 1.0 shutter-snapshot telemetry firmware: Z_8_0424.bin (E7AT v3)
 python firmware_telemetry/af_telemetry_build.py \
   --firmware /path/to/Z_8_0311.bin \
   --toolkit /path/to/NikonFirmwarePatch-v0.5.1 \
   --output build/0424
 ```
 
-Verify that `build/0424/Z_8_0424.bin` matches `firmware_telemetry/audit/SHA256SUMS.txt`:
+Verify that the resulting SHA-256 digests match [`firmware_telemetry/audit/SHA256SUMS.txt`](firmware_telemetry/audit/SHA256SUMS.txt):
 
 ```text
 b4a8134fd480c8c379c84e51f37b1a2d5dfd35bb574361f7dcd39a6bcbcd8129  Z_8_0424.bin
+cb6cc3c7ee32fd8bb5d887eb66694f22c57b4b10a62cac52c64a4665e8ec7c6d  Z_8_0428.bin
+9db3730105cedf288a8664164279ebf8ca72a2f76f61bd7c1d44482e7d0174b8  Z_8_0429.bin
 ```
 
-> **Flashing & Rollback Note**: If your camera currently runs a custom firmware with added still-photo crop ratios (such as `4:3` or `65:24`), reset **Photo Shooting Menu -> Image area -> Choose image area** back to **`FX (36x24)`** before flashing `Z_8_0424.bin` or rolling back to official `Z_8_0311.bin`. Use a camera-formatted card with battery above 60%, place only one `.bin` file in the card root, and update via **Setup Menu -> Firmware version -> Update**. You can return to stock Nikon `C 3.11` at any time by flashing official `Z_8_0311.bin`.
+> **Flashing & Rollback Note**: If your camera currently runs a custom firmware with added still-photo crop ratios (`4:3`, `65:24`, etc.), reset **Photo Shooting Menu -> Image area -> Choose image area** back to **`FX (36x24)`** before flashing `Z_8_0428.bin` / `Z_8_0429.bin` / `Z_8_0424.bin` or rolling back to official `Z_8_0311.bin`. Use a camera-formatted card with battery above 60%, place only one `.bin` file in the card root, and update via **Setup Menu -> Firmware version -> Update**. Flash official `Z_8_0311.bin` at any time to restore 100% stock `C 3.11`.

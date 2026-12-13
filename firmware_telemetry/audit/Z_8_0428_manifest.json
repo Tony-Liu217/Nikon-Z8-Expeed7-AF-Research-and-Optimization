@@ -1,0 +1,127 @@
+{
+  "status": "BUILT_AND_LOCALLY_VERIFIED",
+  "patch": "E7AT_v4_AF_Telemetry_CycleCoherent_ShadowS2_ReadOnly",
+  "schema_version": 4,
+  "mode": "stock",
+  "bird_profile": "stock",
+  "nfp_features": [],
+  "input_filename": "Z_8_0311.bin",
+  "input_bytes": 99051117,
+  "input_sha256": "d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96",
+  "input_identity": "03.11.b0",
+  "output_filename": "Z_8_0428.bin",
+  "output_bytes": 99051117,
+  "output_sha256": "cb6cc3c7ee32fd8bb5d887eb66694f22c57b4b10a62cac52c64a4665e8ec7c6d",
+  "output_identity": "04.28.t5",
+  "output_module_name": "eg2070_0428t5.bi",
+  "output_eg_sha256": "f5e814f88f4d7d840e3c1c390e89b39df9c02d467b94f4fde48a5bf2de48bd1c",
+  "telemetry": {
+    "magic": "0x4537",
+    "version_capture": "0x4",
+    "version_fallback": "0x84",
+    "schema_bytes": 48,
+    "struct_format": "<HBB2H6ihHbB2H6B",
+    "afinfo2_window": "AFInfo2[12..59] (0x0C..0x3B)",
+    "capture_record_window": "capture_record + 0x1A34..0x1A63",
+    "isolated_bss_va": "0xa04b88000",
+    "isolated_bss_bytes": 256,
+    "shadow_rule_s2": "Read-only hold 1st static (db==1) near-step in (0, 80] steps; 0% motor mutation",
+    "cave_va": "0x40bc0000",
+    "cave_eg_offset": "0xa60000",
+    "cave_bytes": 2796,
+    "cave_instructions": 699,
+    "loader_ceiling_va": "0x40bc2000",
+    "labels": {
+      "tap1_temporal_exit": "0x40bc0000",
+      "tap1_no_u": "0x40bc0058",
+      "tap1_store_traw": "0x40bc0060",
+      "tap1_store_jb": "0x40bc0074",
+      "tap2_deadband_q": "0x40bc00ac",
+      "tap3_solver_commit": "0x40bc0118",
+      "tap3_seq_nonzero": "0x40bc0168",
+      "tap3_store_fq8": "0x40bc01c0",
+      "tap3_store_tavg": "0x40bc01d8",
+      "tap3_no_tap1": "0x40bc0218",
+      "tap3_after_tap1": "0x40bc0234",
+      "tap3_store_q": "0x40bc024c",
+      "s2_second_near_pass": "0x40bc02e8",
+      "s2_not_static_near": "0x40bc02f0",
+      "s2_clear_prev_near": "0x40bc0314",
+      "s2_keep_prev_near": "0x40bc031c",
+      "s2_clamp_delta": "0x40bc0324",
+      "s2_pack_result": "0x40bc033c",
+      "tap3_store_candb": "0x40bc046c",
+      "tap3_done": "0x40bc047c",
+      "tap4a_dedup_hit": "0x40bc04a4",
+      "tap4b_dedup_pass": "0x40bc0518",
+      "e7at_snapshot": "0x40bc0580",
+      "lens_pkt_ok": "0x40bc0680",
+      "lens_fallback": "0x40bc06a4",
+      "lens_store": "0x40bc06ec",
+      "snap_no_solver_yet": "0x40bc0820",
+      "snap_finish_live_bytes": "0x40bc089c",
+      "snap_have_op": "0x40bc08fc",
+      "hook_ecb2a0": "0x40bc0928",
+      "hook_ecb2a0_done": "0x40bc096c",
+      "hook_f2ea84": "0x40bc0994",
+      "hook_f2ea84_restore": "0x40bc09e0",
+      "hook_f2ea84_epilogue": "0x40bc0a04",
+      "hook_6ed45c": "0x40bc0a0c",
+      "hook_6ed45c_fallback": "0x40bc0ab8",
+      "hook_6ed45c_done": "0x40bc0ac4"
+    },
+    "hooks": {
+      "Tap1_TemporalExit": {
+        "va": "0x40e14d2c",
+        "eg_offset": "0xcb4d2c",
+        "target": "0x40bc0000"
+      },
+      "Tap2_DeadbandQ": {
+        "va": "0x40e0e804",
+        "eg_offset": "0xcae804",
+        "target": "0x40bc00ac"
+      },
+      "Tap3_SolverCommit": {
+        "va": "0x40e104e0",
+        "eg_offset": "0xcb04e0",
+        "target": "0x40bc0118"
+      },
+      "Tap4a_DedupHit": {
+        "va": "0x40dedfc0",
+        "eg_offset": "0xc8dfc0",
+        "target": "0x40bc04a4"
+      },
+      "Tap4b_DedupPass": {
+        "va": "0x40dedfd8",
+        "eg_offset": "0xc8dfd8",
+        "target": "0x40bc0518"
+      },
+      "SiteA_CapInfoSnap": {
+        "va": "0x40ecb2a0",
+        "eg_offset": "0xd6b2a0",
+        "target": "0x40bc0928"
+      },
+      "SiteB_AFMetaSnap": {
+        "va": "0x40f2ea84",
+        "eg_offset": "0xdcea84",
+        "target": "0x40bc0994"
+      },
+      "SiteC_AFInfo2Build": {
+        "va": "0x406ed45c",
+        "eg_offset": "0x58d45c",
+        "target": "0x40bc0a0c"
+      }
+    }
+  },
+  "models": [],
+  "nfp_baseline_verification": null,
+  "self_checks": {
+    "capstone_roundtrip_disasm_verified": true,
+    "cave_zero_precheck_verified": true,
+    "isolated_bss_zero_xref_verified": true,
+    "lens_dma_helper_signature_verified": true,
+    "independent_container_decode_passed": true,
+    "all_patch_windows_readback_verified": true,
+    "exact_diff_isolation_verified": true
+  }
+}
