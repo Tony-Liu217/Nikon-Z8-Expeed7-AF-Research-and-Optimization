@@ -1,0 +1,136 @@
+[
+  {
+    "gate": "G1_FIELD_HYGIENE",
+    "status": "WARN",
+    "zero_or_constant_columns": [
+      "drive_age_ms(all-NaN)",
+      "pdaf_defocus(all-NaN)",
+      "pdaf_defocus_q8(all-NaN)",
+      "pdaf_final_def(all-NaN)",
+      "pdaf_rel_span(all-NaN)",
+      "pdaf_contrast_span(all-NaN)",
+      "target_velocity(all-NaN)"
+    ],
+    "low_cardinality_discrete_columns": [
+      {
+        "column": "drive_opcode",
+        "n_unique": 3,
+        "values": [
+          3.0,
+          10.0,
+          5.0
+        ]
+      },
+      {
+        "column": "af_focus_status",
+        "n_unique": 2,
+        "values": [
+          2.0,
+          1.0
+        ]
+      },
+      {
+        "column": "drive_decision_mode",
+        "n_unique": 4,
+        "values": [
+          2.0,
+          7.0,
+          0.0,
+          3.0
+        ]
+      }
+    ],
+    "stale_dominant_nonzero_columns": [
+      {
+        "column": "deadband_substate",
+        "dominant_nonzero_value": 1.0,
+        "share_of_nonzero": 0.5323,
+        "n_nonzero": 1362,
+        "n_total": 2053
+      }
+    ],
+    "high_snapshot_repeat_bursts": [],
+    "rule": "Discrete columns (n_unique<=5) MUST NOT be treated as continuous physical quantities; stale dominant non-zero columns (>50% identical) MUST NOT be treated as per-frame live commands."
+  },
+  {
+    "gate": "G2_TEMPORAL_ALIGNMENT",
+    "status": "PASS",
+    "tested_moving_bursts": 8,
+    "lag0_aligned_bursts": 8,
+    "misaligned_bursts": [],
+    "rule": "Bursts with best |r(H_{t+k}, Q_t)| at k!=0 have pipeline phase lag and MUST NOT be plotted as unshifted frame-synchronous waveforms."
+  },
+  {
+    "gate": "G3_CALIBRATION_RESIDUALS",
+    "status": "SKIP",
+    "reason": "<3 distance bins"
+  },
+  {
+    "gate": "G4_ANTI_CIRCULARITY_AND_ASYMMETRY",
+    "status": "FAIL",
+    "n_bursts": 8,
+    "median_signed_corr_H_vs_Q": -0.963,
+    "median_insample_abs_corr_trap": -0.956,
+    "odd_even_positive_offset_splits": "16/16",
+    "odd_even_median_offset_steps": 8.5,
+    "pooled_dref_p05_p50_p95": [
+      -2.0,
+      9.0,
+      37.0
+    ],
+    "share_below_ref_minus_2": 0.0143,
+    "symmetric_gaussian_expected_below_minus_2": 0.1922,
+    "boundary_peak_no_interior_turnover": true,
+    "peak_bin": "(-12, -6]",
+    "peak_bin_median_q": 1.001,
+    "rule": "When boundary_peak_no_interior_turnover=True or distribution is one-sided, in-sample high-Q reference IS NOT the true optical focus peak (MF sweep ground truth required), and |H - opt| bell-curve plots are FORBIDDEN."
+  },
+  {
+    "gate": "G5_SPECTRUM_VS_AR1_NULL",
+    "status": "FAIL",
+    "target_band_hz": [
+      5.0,
+      7.0
+    ],
+    "tested_bursts": 28,
+    "nyquist_eligible_bursts": 26,
+    "dominant_peak_in_band": "0/28",
+    "significant_vs_ar1_p_lt_0p05": "0/26",
+    "min_p_ar1": 0.093,
+    "rule": "Claiming a periodic limit cycle in target_band_hz is FORBIDDEN when AR(1) red-noise null hypothesis is not rejected (p < 0.05)."
+  },
+  {
+    "gate": "G6_DIRECTIONAL_HARM_CHECK",
+    "status": "FAIL",
+    "min_step": 4.0,
+    "quadrants": {
+      "far(-)_samedir": {
+        "n": 67,
+        "improved": 66,
+        "improve_rate": 0.985
+      },
+      "far(-)_reversal": {
+        "n": 73,
+        "improved": 72,
+        "improve_rate": 0.986
+      },
+      "near(+)_samedir": {
+        "n": 58,
+        "improved": 0,
+        "improve_rate": 0.0
+      },
+      "near(+)_reversal": {
+        "n": 71,
+        "improved": 1,
+        "improve_rate": 0.014
+      }
+    },
+    "reversal_improve_rate_gap": 0.972,
+    "counterfactual_ge_0p8_p95": {
+      "actual_all_frames": 0.83,
+      "freeze_near_burst_median_pm3": 0.986,
+      "hold_near_highQ_ref_pm3": 1.0
+    },
+    "rule": "When reversal_improve_rate_gap > 0.35, direction-blind deadband widening or symmetric reversal damping is FORBIDDEN because it blocks beneficial recovery moves and freezes bias."
+  }
+]

@@ -1,5 +1,5 @@
 {
-  "raw_root": "D:\\RAWDATA2",
+  "raw_root": "Dataset_Raw_Drive",
   "folders_scanned": [
     "193NCZ_8",
     "194NCZ_8",
@@ -14,9 +14,9 @@
   "already_missing": 0,
   "freed_gb": 14.61,
   "freed_gib": 13.61,
-  "full_1494_master_backup_csv": "C:\\Users\\Tony\\Desktop\\Projects\\Nikon\\E7models\\research\\06_second_review_byAGY\\data\\phase3_v4_all1494_measured.csv",
-  "cleaned_frames_csv": "C:\\Users\\Tony\\Desktop\\Projects\\Nikon\\E7models\\research\\06_second_review_byAGY\\data\\phase3_v4_frames_cleaned.csv",
-  "cleaned_bursts_csv": "C:\\Users\\Tony\\Desktop\\Projects\\Nikon\\E7models\\research\\06_second_review_byAGY\\data\\phase3_v4_bursts_cleaned.csv",
+  "full_1494_master_backup_csv": "research\\06_second_review_byAGY\\data\\phase3_v4_all1494_measured.csv",
+  "cleaned_frames_csv": "research\\06_second_review_byAGY\\data\\phase3_v4_frames_cleaned.csv",
+  "cleaned_bursts_csv": "research\\06_second_review_byAGY\\data\\phase3_v4_bursts_cleaned.csv",
   "clean_burst_count": 24,
   "retention_by_reason": {
     "gb1_dynamic_tracking_100pct": 397,

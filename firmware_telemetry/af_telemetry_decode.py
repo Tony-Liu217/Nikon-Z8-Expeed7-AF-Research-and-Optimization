@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode E7AT v1, v2, v3 & v4 48-byte internal AF telemetry from Nikon Z8 .NEF / .JPG bursts.
+"""Decode E7AT v1, v2, v3, v4 & v5 48-byte internal AF telemetry from Nikon Z8 .NEF / .JPG bursts.
 
 Zero mandatory third-party dependencies (includes a fast native TIFF/EXIF/MakerNote
 parser for both .NEF and .JPG). If OpenCV (`cv2`) and `numpy` are installed and
@@ -21,10 +21,12 @@ E7AT_V1_FMT = '<HBBI7i2H4Bi'
 E7AT_V2_FMT = '<HBBI6iI2H4Bh2B'
 E7AT_V3_FMT = '<HBB2H7ihH4BH2B'
 E7AT_V4_FMT = '<HBB2H6ihHbB2H6B'
+E7AT_V5_FMT = '<HBB2H2i9h4H6B'
 assert struct.calcsize(E7AT_V1_FMT) == 48, f'Unexpected E7AT v1 size: {struct.calcsize(E7AT_V1_FMT)}'
 assert struct.calcsize(E7AT_V2_FMT) == 48, f'Unexpected E7AT v2 size: {struct.calcsize(E7AT_V2_FMT)}'
 assert struct.calcsize(E7AT_V3_FMT) == 48, f'Unexpected E7AT v3 size: {struct.calcsize(E7AT_V3_FMT)}'
 assert struct.calcsize(E7AT_V4_FMT) == 48, f'Unexpected E7AT v4 size: {struct.calcsize(E7AT_V4_FMT)}'
+assert struct.calcsize(E7AT_V5_FMT) == 48, f'Unexpected E7AT v5 size: {struct.calcsize(E7AT_V5_FMT)}'
 
 # Exact 80-entry AF channel descriptor table from Z8 C 3.11 (eg2070_0311b0.bi @ +0x4CF3708)
 AF_CHANNEL_NAMES = {
@@ -113,6 +115,23 @@ CAND_PATH_NAMES = {
     2: 'CAND_A_2',
     3: 'CAND_A_3',
     4: 'CAND_B_FALLBACK',
+}
+
+IPU_SUBBOX_NAMES = {
+    0: 'NONE',
+    1: 'EYE_SUBBOX',
+    2: 'HEAD_SUBBOX',
+    3: 'WHOLE_OR_BODY',
+}
+
+S1_REASON_NAMES = {
+    0: 'S1_ACTIVE_EYE_CELL',
+    1: 'BYP_NOT_BIRDS',
+    2: 'BYP_NO_IPU_BOX',
+    3: 'BYP_LARGE_BODY_BOX',
+    4: 'FALLBACK_EYE_MED_SNR',
+    5: 'FALLBACK_EYE_INVALID',
+    6: 'BYP_NO_TAP0',
 }
 
 # Nikon Z8 AFInfo2 v0400 AFAreaMode codes (verified against ExifTool Nikon.pm & Z8 captures)
@@ -411,6 +430,14 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
         'box_row': '',
         'win_col': '',
         'win_row': '',
+        'actual_win_col': '',
+        'actual_win_row': '',
+        'area_seed_col': '',
+        'area_seed_row': '',
+        'eye_col': '',
+        'eye_row': '',
+        'eye_vs_win_overridden': '',
+        'win_minus_eye_row': '',
         'grid_cell_overridden': '',
         'spatial_sel_branch': '',
         'spatial_sel_name': '',
@@ -421,8 +448,33 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
         'post_mode': '',
         'dedup_hit_last': '',
         'dedup_cnt_mod16': '',
+        'dedup_cnt_mod4': '',
         'shadow_s2_held': '',
         'shadow_hold_cnt_mod16': '',
+        'd_cell_eye': '',
+        'd_cell_win': '',
+        'd_cell_above': '',
+        'd_cell_below': '',
+        't_cell_eye': '',
+        't_cell_win': '',
+        't_cell_above': '',
+        't_cell_below': '',
+        'st_cell_eye': '',
+        'st_cell_win': '',
+        'st_cell_above': '',
+        'st_cell_below': '',
+        'win_minus_eye_steps': '',
+        't_shadow_s1': '',
+        'shadow_s1_delta_steps': '',
+        's1_reason': '',
+        's1_reason_name': '',
+        'ipu_subbox_src': '',
+        'ipu_subbox_src_name': '',
+        'eye_lt_0xc0': '',
+        'eye_strip_overlap': '',
+        'dilate_gate_active': '',
+        'pre_smooth_mode': '',
+        'f_lt_2d4': '',
         'box_tenengrad': '',
     }
 
@@ -526,6 +578,7 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
                     row['lens_reported_m'] = round(0.01 * (10.0 ** (code / 40.0)), 3) if code else ''
 
         # Decode ShotInfo (0x0091) across stock C 3.00 / 3.11 and patched 04.xx versions
+        menu_af_area = None
         if 0x0091 in mn and serial and counter:
             info_enc = read_entry_bytes(fp, mn[0x0091])
             if info_enc[:4] == b'0806' and len(info_enc) > 0x100:
@@ -536,6 +589,7 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
                     if 0 < menu < len(info) - 0x14:
                         settings = menu + struct.unpack_from('<I', info, menu + 0x10)[0]
                         if menu < settings and settings + 951 + 259 < len(info):
+                            menu_af_area = info[settings + 552]
                             sd = info[settings + 598]
                             vr = info[settings + 554]
                             custom = settings + 951
@@ -558,7 +612,12 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
                 row['af_mode_byte'] = af[4]
                 area = af[5]
                 row['af_area_code'] = f'0x{area:02X}'
-                row['af_area_name'] = AF_AREA_NAMES.get(area, f'0x{area:02X}')
+                area_name = AF_AREA_NAMES.get(area, f'0x{area:02X}')
+                if area == 0xD0 and menu_af_area == 13:
+                    area_name = 'Wide-C2'
+                elif area == 0xC5 and menu_af_area == 6:
+                    area_name = 'Auto-Area'
+                row['af_area_name'] = area_name
                 row['focus_result'] = af[0x4A]
                 if af[7] == 1:
                     af_w, af_h, af_x, af_y, box_w, box_h = struct.unpack_from('<6H', af, 0x3E)
@@ -818,6 +877,10 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
                             box_row=('' if box_r == 31 else box_r),
                             win_col=('' if win_c == 31 else win_c),
                             win_row=('' if win_r == 31 else win_r),
+                            actual_win_col=('' if box_c == 31 else box_c),
+                            actual_win_row=('' if box_r == 31 else box_r),
+                            area_seed_col=('' if win_c == 31 else win_c),
+                            area_seed_row=('' if win_r == 31 else win_r),
                             grid_cell_overridden=grid_over,
                             spatial_sel_branch=('' if sp_sel == 7 else sp_sel),
                             spatial_sel_name=SPATIAL_BRANCH_NAMES.get(sp_sel, f'BR_{sp_sel}'),
@@ -830,6 +893,172 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
                             dedup_cnt_mod16=dedup_m16,
                             shadow_s2_held=(s2_held if has_solv else ''),
                             shadow_hold_cnt_mod16=sh_hold_m16,
+                        )
+                    elif magic == E7AT_MAGIC and (ver & 0x7F) == 5:
+                        (
+                            _, _, slot_mount,
+                            photo_seq, solver_seq,
+                            hw_enc, h0_solver,
+                            d_traw, d_tavg, d_tdrv, q_div16,
+                            d_ceye, d_cwin, d_cabove, d_cbelow, shadow_s1_d,
+                            conf_gate, grid_eye_info, grid_win_act, grid_seed_flg,
+                            win_cap_b, f_q8_div16, sel_ch, db_flags, op_focus_b, pkt_seq,
+                        ) = struct.unpack_from(E7AT_V5_FMT, af, 12)
+                        slot = slot_mount & 0x07
+                        drv_slot = (slot_mount >> 3) & 0x03
+                        mount = (slot_mount >> 5) & 0x07
+
+                        db_sub = db_flags & 0x0F
+                        drv_dec = (db_flags >> 4) & 0x07
+                        pred_lck = (db_flags >> 7) & 1
+
+                        drv_op = op_focus_b & 0x0F
+                        focus_st = (op_focus_b >> 4) & 0x03
+                        hold_bit = (op_focus_b >> 6) & 1
+                        dedup_last = (op_focus_b >> 7) & 1
+
+                        eye_c = grid_eye_info & 0x1F
+                        eye_r = (grid_eye_info >> 5) & 0x1F
+                        pre_mode = (grid_eye_info >> 10) & 0x07
+                        f_lt_2d4 = (grid_eye_info >> 13) & 1
+                        dedup_m4 = (grid_eye_info >> 14) & 0x03
+
+                        act_win_c = grid_win_act & 0x1F
+                        act_win_r = (grid_win_act >> 5) & 0x1F
+                        sp_sel = (grid_win_act >> 10) & 0x07
+                        c_path = (grid_win_act >> 13) & 0x07
+
+                        seed_c = grid_seed_flg & 0x1F
+                        seed_r = (grid_seed_flg >> 5) & 0x1F
+                        p_mode = (grid_seed_flg >> 10) & 0x0F
+                        b_latch = (grid_seed_flg >> 14) & 1
+                        st_idx = (grid_seed_flg >> 15) & 1
+
+                        st_eye = conf_gate & 0x03
+                        st_win = (conf_gate >> 2) & 0x03
+                        st_above = (conf_gate >> 4) & 0x03
+                        st_below = (conf_gate >> 6) & 0x03
+                        strip_ov = (conf_gate >> 8) & 1
+                        lt_0xc0 = (conf_gate >> 9) & 1
+                        subbox_src = (conf_gate >> 10) & 0x03
+                        s1_rsn = (conf_gate >> 12) & 0x07
+                        dilate_act = (conf_gate >> 15) & 1
+
+                        win_cap_val = win_cap_b & 0x7F
+                        jmp_byp = (win_cap_b >> 7) & 1
+
+                        has_solv = (solver_seq > 0)
+                        valid_traw = has_solv and (d_traw != 0x7FFF)
+                        valid_tavg = has_solv and (d_tavg != 0x7FFF)
+                        valid_drv = has_solv and (d_tdrv != 0x7FFF)
+                        t_raw = (h0_solver + d_traw) if valid_traw else ''
+                        t_avg = (h0_solver + d_tavg) if valid_tavg else ''
+                        drv_target = (h0_solver + d_tdrv) if valid_drv else ''
+                        is_hold = (not valid_drv) or (drv_dec == 7) or (drv_op == 10) or (db_sub in (0, 7, 15))
+                        clean_target = '' if is_hold else drv_target
+                        clean_step = 0 if is_hold else d_tdrv
+
+                        valid_ceye = has_solv and (d_ceye != 0x7FFF)
+                        valid_cwin = has_solv and (d_cwin != 0x7FFF)
+                        valid_cabove = has_solv and (d_cabove != 0x7FFF)
+                        valid_cbelow = has_solv and (d_cbelow != 0x7FFF)
+                        valid_s1 = has_solv and (shadow_s1_d != 0x7FFF)
+
+                        t_ceye = (h0_solver + d_ceye) if valid_ceye else ''
+                        t_cwin = (h0_solver + d_cwin) if valid_cwin else ''
+                        t_cabove = (h0_solver + d_cabove) if valid_cabove else ''
+                        t_cbelow = (h0_solver + d_cbelow) if valid_cbelow else ''
+                        t_s1 = (h0_solver + shadow_s1_d) if valid_s1 else ''
+
+                        valid_act_seed = has_solv and (act_win_c != 31) and (act_win_r != 31) and (seed_c != 31) and (seed_r != 31)
+                        grid_over = (1 if (act_win_c != seed_c or act_win_r != seed_r) else 0) if valid_act_seed else ''
+                        valid_eye_win = has_solv and (eye_c != 31) and (eye_r != 31) and (act_win_c != 31) and (act_win_r != 31)
+                        eye_over = (1 if (eye_c != act_win_c or eye_r != act_win_r) else 0) if valid_eye_win else ''
+                        d_row_ew = (act_win_r - eye_r) if valid_eye_win else ''
+                        d_steps_ew = (d_cwin - d_ceye) if (valid_eye_win and valid_ceye and valid_cwin) else ''
+
+                        row.update(
+                            has_e7at=5,
+                            e7at_ver=f'0x{ver:02X}',
+                            ring_slot=slot,
+                            mount=MOUNT_NAMES.get(mount, f'0x{mount:X}'),
+                            af_seq=photo_seq,
+                            solver_seq=solver_seq,
+                            lens_pkt_seq=pkt_seq,
+                            hw_lens_enc=hw_enc,
+                            drive_ring_slot=drv_slot,
+                            lens_pos_at_drive=h0_solver,
+                            travel_since_drive=(hw_enc - h0_solver) if h0_solver != 0 else 0,
+                            h0_at_solver=h0_solver,
+                            t_raw_spatial=t_raw,
+                            t_avg_temporal=t_avg,
+                            raw_drive_target_pos=drv_target,
+                            drive_target_pos=clean_target,
+                            servo_cmd_step=clean_step,
+                            spatial_pull_steps=(d_traw if valid_traw else ''),
+                            temporal_shift_steps=((d_tavg - d_traw) if (valid_traw and valid_tavg) else ''),
+                            q_scaled=((q_div16 * 16) if has_solv else ''),
+                            f_q8_gate=((f_q8_div16 * 16) if f_q8_div16 else ''),
+                            f_lt_2d4=(f_lt_2d4 if has_solv else ''),
+                            drive_opcode=drv_op,
+                            drive_opcode_name=DRIVE_OPCODES.get(drv_op, f'OP_0x{drv_op:02X}'),
+                            lock_flag=(1 if focus_st == 2 else 0),
+                            af_focus_status=focus_st,
+                            af_focus_status_name=PHOTO_FOCUS_STATUS.get(focus_st, f'ST_{focus_st}'),
+                            lock_hold_bit=hold_bit,
+                            locked_channel=sel_ch,
+                            channel_name=AF_CHANNEL_NAMES.get(sel_ch, f'CH_{sel_ch}'),
+                            deadband_substate=db_sub,
+                            deadband_substate_name=DEADBAND_SUBSTATES.get(db_sub, f'DB_{db_sub}'),
+                            drive_decision_mode=drv_dec,
+                            pred_mode=pred_lck,
+                            win_cap=(win_cap_val if valid_traw else ''),
+                            jump_bypass=(jmp_byp if valid_traw else ''),
+                            tap1_state_idx=(st_idx if valid_traw else ''),
+                            box_col=('' if act_win_c == 31 else act_win_c),
+                            box_row=('' if act_win_r == 31 else act_win_r),
+                            win_col=('' if seed_c == 31 else seed_c),
+                            win_row=('' if seed_r == 31 else seed_r),
+                            actual_win_col=('' if act_win_c == 31 else act_win_c),
+                            actual_win_row=('' if act_win_r == 31 else act_win_r),
+                            area_seed_col=('' if seed_c == 31 else seed_c),
+                            area_seed_row=('' if seed_r == 31 else seed_r),
+                            eye_col=('' if eye_c == 31 else eye_c),
+                            eye_row=('' if eye_r == 31 else eye_r),
+                            eye_vs_win_overridden=eye_over,
+                            win_minus_eye_row=d_row_ew,
+                            grid_cell_overridden=grid_over,
+                            spatial_sel_branch=('' if sp_sel == 7 else sp_sel),
+                            spatial_sel_name=SPATIAL_BRANCH_NAMES.get(sp_sel, f'BR_{sp_sel}'),
+                            bird_latch_bit=(b_latch if has_solv else ''),
+                            cand_path=(c_path if has_solv else ''),
+                            cand_path_name=(CAND_PATH_NAMES.get(c_path, f'PATH_{c_path}') if has_solv else ''),
+                            post_mode=(p_mode if has_solv else ''),
+                            dedup_hit_last=dedup_last,
+                            dedup_cnt_mod4=dedup_m4,
+                            d_cell_eye=(d_ceye if valid_ceye else ''),
+                            d_cell_win=(d_cwin if valid_cwin else ''),
+                            d_cell_above=(d_cabove if valid_cabove else ''),
+                            d_cell_below=(d_cbelow if valid_cbelow else ''),
+                            t_cell_eye=t_ceye,
+                            t_cell_win=t_cwin,
+                            t_cell_above=t_cabove,
+                            t_cell_below=t_cbelow,
+                            st_cell_eye=(st_eye if has_solv else ''),
+                            st_cell_win=(st_win if has_solv else ''),
+                            st_cell_above=(st_above if has_solv else ''),
+                            st_cell_below=(st_below if has_solv else ''),
+                            win_minus_eye_steps=d_steps_ew,
+                            t_shadow_s1=t_s1,
+                            shadow_s1_delta_steps=(shadow_s1_d if valid_s1 else ''),
+                            s1_reason=(s1_rsn if has_solv else ''),
+                            s1_reason_name=(S1_REASON_NAMES.get(s1_rsn, f'S1_{s1_rsn}') if has_solv else ''),
+                            ipu_subbox_src=(subbox_src if has_solv else ''),
+                            ipu_subbox_src_name=(IPU_SUBBOX_NAMES.get(subbox_src, f'SRC_{subbox_src}') if has_solv else ''),
+                            eye_lt_0xc0=(lt_0xc0 if (has_solv and subbox_src == 1) else ''),
+                            eye_strip_overlap=(strip_ov if (has_solv and subbox_src != 0) else ''),
+                            dilate_gate_active=(dilate_act if (has_solv and subbox_src != 0) else ''),
+                            pre_smooth_mode=(pre_mode if has_solv else ''),
                         )
 
         if compute_sharpness and af_box:
@@ -911,6 +1140,9 @@ def summarize_burst(idx: int, frames: list) -> dict:
         'jump_bypass_frames': '',
         'dedup_hits': '',
         'shadow_s2_holds': '',
+        's1_active_frames': '',
+        'eye_lt_0xc0_frames': '',
+        'eye_win_override_frames': '',
         'diagnosis': 'NO_TELEMETRY',
     }
     if not e7_frames:
@@ -921,7 +1153,7 @@ def summarize_burst(idx: int, frames: list) -> dict:
     seq_list = [int(f['af_seq']) for f in e7_frames if f['af_seq'] != '']
     lock_list = [int(f['lock_flag']) for f in e7_frames if f['lock_flag'] != '']
 
-    if ver_num in (3, 4):
+    if ver_num in (3, 4, 5):
         pos_list = [int(f['lens_pos_at_drive']) for f in e7_frames if f['lens_pos_at_drive'] != '']
         pos_deadband = 1
         if ver_num == 3:
@@ -981,8 +1213,8 @@ def summarize_burst(idx: int, frames: list) -> dict:
 
     dom_ch = max(ch_counts.items(), key=lambda kv: kv[1])[0] if ch_counts else ''
     unlock_str = ';'.join(f'{k}:{v}' for k, v in sorted(unlock_counts.items())) or ('NONE' if ver_num < 3 else '')
-    op_str = ';'.join(f'{k}:{v}' for k, v in sorted(op_counts.items())) if ver_num in (3, 4) else ''
-    db_str = ';'.join(f'{k}:{v}' for k, v in sorted(db_counts.items())) if ver_num in (3, 4) else ''
+    op_str = ';'.join(f'{k}:{v}' for k, v in sorted(op_counts.items())) if ver_num in (3, 4, 5) else ''
+    db_str = ';'.join(f'{k}:{v}' for k, v in sorted(db_counts.items())) if ver_num in (3, 4, 5) else ''
 
     hold_list = [int(f['hold_frames']) for f in e7_frames if f['hold_frames'] != '']
     max_hold = max(hold_list) if hold_list else ''
@@ -996,6 +1228,9 @@ def summarize_burst(idx: int, frames: list) -> dict:
     jmp_byp_cnt = ''
     dedup_hits = ''
     shadow_holds = ''
+    s1_act_cnt = ''
+    lt_0xc0_cnt = ''
+    eye_ov_cnt = ''
 
     if ver_num == 3:
         ages = [int(f['drive_age_ms']) for f in e7_frames if f['drive_age_ms'] != '']
@@ -1033,10 +1268,31 @@ def summarize_burst(idx: int, frames: list) -> dict:
         drive_cmd_events = cmd_ev
         dedup_hits = d_hits
         shadow_holds = s_holds
+    elif ver_num == 5:
+        tr_list = [int(f['t_raw_spatial']) for f in e7_frames if f['t_raw_spatial'] != '']
+        ta_list = [int(f['t_avg_temporal']) for f in e7_frames if f['t_avg_temporal'] != '']
+        ts_list = [int(f['t_shadow_s1']) for f in e7_frames if f['t_shadow_s1'] != '']
+        t_raw_p2p = (max(tr_list) - min(tr_list)) if tr_list else 0
+        t_avg_p2p = (max(ta_list) - min(ta_list)) if ta_list else 0
+        t_shadow_p2p = (max(ts_list) - min(ts_list)) if ts_list else 0
+        grid_ov_cnt = sum(1 for f in e7_frames if f['grid_cell_overridden'] == 1)
+        eye_ov_cnt = sum(1 for f in e7_frames if f['eye_vs_win_overridden'] == 1)
+        s1_act_cnt = sum(1 for f in e7_frames if f['s1_reason'] == 0)
+        lt_0xc0_cnt = sum(1 for f in e7_frames if f['eye_lt_0xc0'] == 1)
+        jmp_byp_cnt = sum(1 for f in e7_frames if f['jump_bypass'] == 1)
+        cmd_ev = 0
+        d_hits = int(e7_frames[0]['dedup_hit_last'] or 0)
+        for i in range(1, len(e7_frames)):
+            prev_f, cur_f = e7_frames[i - 1], e7_frames[i]
+            if cur_f['drive_ring_slot'] != prev_f['drive_ring_slot']:
+                cmd_ev += 1
+            d_hits += (int(cur_f['dedup_cnt_mod4']) - int(prev_f['dedup_cnt_mod4'])) & 0x03
+        drive_cmd_events = cmd_ev
+        dedup_hits = d_hits
 
     active_rev = max(hw_rev, pos_rev)
     reasons = []
-    if ver_num in (3, 4):
+    if ver_num in (3, 4, 5):
         if not seq_span and len(e7_frames) > 1:
             if '8' in hyb_set:
                 reasons.append('CONTRAST_SCAN_PATH(hyb=8)')
@@ -1107,6 +1363,9 @@ def summarize_burst(idx: int, frames: list) -> dict:
         jump_bypass_frames=jmp_byp_cnt,
         dedup_hits=dedup_hits,
         shadow_s2_holds=shadow_holds,
+        s1_active_frames=s1_act_cnt,
+        eye_lt_0xc0_frames=lt_0xc0_cnt,
+        eye_win_override_frames=eye_ov_cnt,
         diagnosis=verdict,
     )
     return summary
@@ -1172,7 +1431,9 @@ def main():
         v4_extra = (
             f" | Traw_p2p={s['t_raw_p2p']} Tavg_p2p={s['t_avg_p2p']} Tsh_p2p={s['t_shadow_p2p']}"
             f" grid_ov={s['grid_override_frames']} jmp={s['jump_bypass_frames']}"
-            f" dedup={s['dedup_hits']} s2_hold={s['shadow_s2_holds']}"
+            f" dedup={s['dedup_hits']}"
+            + (f" s1_act={s['s1_active_frames']} lt0xC0={s['eye_lt_0xc0_frames']} eye_ov={s['eye_win_override_frames']}"
+               if s['s1_active_frames'] != '' else f" s2_hold={s['shadow_s2_holds']}")
         ) if s['t_raw_p2p'] != '' else ''
         print(
             f"  [{s['burst_id']}] {s['first_file']}..{s['last_file']} (n={s['frames']}, ver={s['e7at_ver'] or '-'}) "

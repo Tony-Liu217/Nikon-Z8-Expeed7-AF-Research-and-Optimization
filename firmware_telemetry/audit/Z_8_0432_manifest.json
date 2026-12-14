@@ -1,0 +1,99 @@
+{
+  "status": "BUILT_AND_LOCALLY_VERIFIED",
+  "patch": "E7AT_v5_AF_Telemetry_UnpooledGridA_ShadowS1_ReadOnly",
+  "schema_version": 5,
+  "tool": "af_telemetry_v5_build (Read-Only Unpooled Grid A Probes + Shadow-S1)",
+  "mode": "stock",
+  "bird_profile": "stock-3.11",
+  "version": "04.32",
+  "tag": "t5",
+  "runtime_identity": "04.32.t5",
+  "module_name": "eg2070_0432t5.bi",
+  "input_firmware": "Z_8_0311.bin",
+  "input_sha256": "d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96",
+  "input_identity": "03.11.b0",
+  "output_firmware": "Z_8_0432.bin",
+  "output_bytes": 99051117,
+  "output_sha256": "cec111727fea9da165922c6bc15ab55bb0abba83a72af66f877d636e9c89127c",
+  "output_eg_sha256": "6d2c8b198a411b40e446374862522432f8080494aae7deb3af7e4a23c83e4aca",
+  "outer_crc16_residue": 0,
+  "eg_crc16_residue": 0,
+  "zero_af_control_mutation": true,
+  "telemetry_cave": {
+    "va_start": "0x40bc0000",
+    "va_end": "0x40bc127c",
+    "bytes": 4732,
+    "cap_bytes": 8192,
+    "loader_ceiling_va": "0x40bc2000",
+    "isolated_bss_window": "0xa04b88000..0xa04b881ff",
+    "payload_format": "E7AT v5 (48 bytes @ AFInfo2[12..59], magic=0x4537, ver=0x05/0x85, <HBB2H2i9h4H6B)",
+    "shadow_rule_s1": "Read-only unpooled Grid A single-cell target @ C_eye when sd==Birds & (Eye sub-box or Head w<=0x160) & status<=1; 0% motor mutation",
+    "hooks": [
+      {
+        "name": "Tap0_SpatialCells",
+        "site_va": "0x40e15fbc",
+        "orig": "e0030032",
+        "patched": "76a8f697",
+        "target_va": "0x40bc0194"
+      },
+      {
+        "name": "Tap1_TemporalExit",
+        "site_va": "0x40e14d2c",
+        "orig": "bf1e0072",
+        "patched": "71aef697",
+        "target_va": "0x40bc06f0"
+      },
+      {
+        "name": "Tap2_DeadbandQ",
+        "site_va": "0x40e0e804",
+        "orig": "e82300b9",
+        "patched": "e6c7f697",
+        "target_va": "0x40bc079c"
+      },
+      {
+        "name": "Tap3_SolverCommit",
+        "site_va": "0x40e104e0",
+        "orig": "891200b9",
+        "patched": "ccc0f697",
+        "target_va": "0x40bc0810"
+      },
+      {
+        "name": "Tap4a_DedupHit",
+        "site_va": "0x40dedfc0",
+        "orig": "e0030032",
+        "patched": "074bf797",
+        "target_va": "0x40bc0bdc"
+      },
+      {
+        "name": "Tap4b_DedupPass",
+        "site_va": "0x40dedfd8",
+        "orig": "680240b9",
+        "patched": "204bf797",
+        "target_va": "0x40bc0c58"
+      },
+      {
+        "name": "SiteA_CapInfoSnap",
+        "site_va": "0x40ecb2a0",
+        "orig": "686200b9",
+        "patched": "80d7f397",
+        "target_va": "0x40bc10a0"
+      },
+      {
+        "name": "SiteB_AFMetaSnap",
+        "site_va": "0x40f2ea84",
+        "orig": "f37b45a9",
+        "patched": "a449f217",
+        "target_va": "0x40bc1114"
+      },
+      {
+        "name": "SiteC_AFInfo2Build",
+        "site_va": "0x406ed45c",
+        "orig": "a92a0139",
+        "patched": "4e4f1394",
+        "target_va": "0x40bc1194"
+      }
+    ]
+  },
+  "nfp_features": [],
+  "e7_models_applied": []
+}
