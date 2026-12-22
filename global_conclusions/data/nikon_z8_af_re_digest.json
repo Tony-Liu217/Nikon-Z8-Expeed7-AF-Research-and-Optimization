@@ -1,0 +1,1497 @@
+{
+  "firmware": {
+    "file": "Z_8_0311.bin",
+    "version": "C 3.11",
+    "sha256": "d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96",
+    "eg_base_va": "0x40160000",
+    "eg_bytes": 81807711
+  },
+  "segments": {
+    "data_va_range": "[0xA02808000..0xA02AB5000)",
+    "bss_va_range": "[0xA02AFB000..0xA04B89000)",
+    "bss_mmu_attr": "0xC (RW cached, boot-zeroed)",
+    "reserved_telemetry_bss": "[0xA04B88000..0xA04B883FF] (0 xrefs in 81.8 MB EG image)",
+    "code_cave_8k": "[0x40BC0000..0x40BC1FFF] (8,192 bytes all 0x00)"
+  },
+  "verification_summary": {
+    "verified_exact_words": 198,
+    "extra_assertions": 3,
+    "disasm_proof_windows": 45,
+    "disasm_proof_instructions": 2365,
+    "subsystem_word_counts": {
+      "01_boot_runner": 9,
+      "02_config_xopt": 28,
+      "03_dual_grid": 17,
+      "04_ipu_arbitration": 32,
+      "05_spatial_tiers": 31,
+      "06_fallback_modes": 6,
+      "07_cand_poly": 11,
+      "08_temporal_ring": 18,
+      "09_deadband_servo": 15,
+      "10_dma_dedup": 11,
+      "11_evf_exif": 20
+    }
+  },
+  "key_constants": {
+    "live_view_eval_threshold_w": "0x780 (1920)",
+    "portrait_eye_height_gate": "0xC0 (192)",
+    "eye_vs_head_consistency_gate": "0x15DFF (89,599 defocus units)",
+    "vertical_pdaf_strip_height": "0x60 (96)",
+    "vertical_pdaf_row_pitch": "0x120 (288, 1/3 active duty cycle)",
+    "col_span_tier1_max": 4,
+    "col_span_tier2_exact": 5,
+    "col_span_tier3_min": 6,
+    "cluster_tol_floor": "0x3200 (12,800 raw defocus units = ~13 d_cal)",
+    "cluster_tol_knee": "0x12C00 (76,800 raw defocus units)",
+    "grid_b_near_override_thresh": "0x1F401 (128,001 raw defocus units)",
+    "secondary_crosscheck_max_box_w": "0x23F (575)",
+    "grid_b_ring_slots": 20,
+    "grid_b_slot_stride": "0x2ECC",
+    "temporal_unit_stride": "0x19F0",
+    "feff_q8_breakpoints": [
+      "0x2D4 (f/2.83)",
+      "0x400 (f/4)",
+      "0x5A9 (f/5.66)",
+      "0x800 (f/8)",
+      "0xB4F (f/11.3)",
+      "0x1000 (f/16)"
+    ],
+    "deadband_narrow_lt_f283": "0x500",
+    "deadband_wide_ge_f283": "0xF00",
+    "bird_latch_timer_raw_ticks": "0x2DC6C0 (3,000,000 raw ticks; time unit untraced)",
+    "lens_dma_ring_slots": 1000,
+    "lens_dma_slot_bytes": "0x2A (42)",
+    "exif_afinfo2_tag": "0x00B7 (80-byte zero-init, 8256x5504 full-frame coords)"
+  },
+  "untraced_hardware_boundaries": [
+    {
+      "boundary_id": "B1_IPU_CNN_ACCELERATOR",
+      "direction": "上游未完全追查 (跨核/NPU硬件边界)",
+      "interface": "Writes raw subject descriptors into 0xA037D68B8 (0x2B68 bytes) before ARM64 0x40DFF96C memcpy -> 0xA037D3D50.",
+      "what_is_unknown": "Neural network weights, internal confidence calibration, bounding-box smoothing/NMS inside the dedicated EXPEED 7 IPU/CNN subsystem."
+    },
+    {
+      "boundary_id": "B2_PDAF_CORRELATOR_ASIC_DSP",
+      "direction": "上游未完全追查 (跨核/硬件PDAF相关器边界)",
+      "interface": "Populates raw Grid A defocus i32[493] ([0xA037D9650+0xE8]) and 3-bit hardware status u16[493] ([+0xF0], st=0..7) before ARM64 0x40E0A2C0.",
+      "what_is_unknown": "Sensor dual-pixel phase correlation kernel, SNR/contrast gating thresholds that assign st=0 vs st=1 vs st>=2, and micro-lens crosstalk compensation."
+    },
+    {
+      "boundary_id": "B3_EXTERNAL_LENS_MCU_PID",
+      "direction": "下游未完全追查 (跨MCU/卡口总线边界)",
+      "interface": "Receives deduplicated focus drive packets dispatched by ARM64 0x40DEDC00 -> 0x40DEF1FC and returns encoder packets via the 1,000-slot DMA ring 0xA161E82C0 (0xA410 / 0x2A).",
+      "what_is_unknown": "Internal lens MCU motor current PID loop, backlash compensation, STM/VCM/SWM deceleration profile, and FTZ protocol translator timing."
+    }
+  ],
+  "extra_checks": [
+    {
+      "va": "0x40E0EA38",
+      "word": "0x7114011F",
+      "disasm": "cmp w8, #0x500",
+      "subsystem": "09_deadband_servo",
+      "note": "Narrow deadband branch (< f/2.83 -> cmp #0x500)"
+    },
+    {
+      "va": "0x40E0EA3C",
+      "word": "0x54FFEF2D",
+      "disasm": "b.le #0x40e0e820",
+      "subsystem": "09_deadband_servo",
+      "note": "Narrow deadband branch b.le 0x40E0E820"
+    },
+    {
+      "va": "0x40E04EC8",
+      "word": "0xB9400028",
+      "disasm": "ldr w8, [x1]",
+      "subsystem": "05_spatial_tiers",
+      "note": "qsort ascending comparator for 0x40E0B048/B280/B3D0/B5C8"
+    }
+  ],
+  "verified_words": [
+    {
+      "va": "0x4016136C",
+      "word": "0x321E07E3",
+      "disasm": "mov w3, #0xc",
+      "subsystem": "01_boot_runner",
+      "note": "MMU .bss attr=0xC (RW cached, boot-zeroed)"
+    },
+    {
+      "va": "0x40E2BEC8",
+      "word": "0xD2819013",
+      "disasm": "mov x19, #0xc80",
+      "subsystem": "01_boot_runner",
+      "note": "Master AF ctx base lo16 0x0C80 -> x19=0xA03870C80"
+    },
+    {
+      "va": "0x40E2BECC",
+      "word": "0xF2A070F3",
+      "disasm": "movk x19, #0x387, lsl #16",
+      "subsystem": "01_boot_runner",
+      "note": "Master AF ctx base mid16 0x0387 -> x19=0xA03870C80"
+    },
+    {
+      "va": "0x40E2BEE4",
+      "word": "0x97FFB1C9",
+      "disasm": "bl #0x40e18608",
+      "subsystem": "01_boot_runner",
+      "note": "bl 0x40E18608 (pre-config AF helper)"
+    },
+    {
+      "va": "0x40E2BF0C",
+      "word": "0x97FFB315",
+      "disasm": "bl #0x40e18b60",
+      "subsystem": "01_boot_runner",
+      "note": "bl 0x40E18B60 (AF config & menu unpacker)"
+    },
+    {
+      "va": "0x40E2BF14",
+      "word": "0x97FFB92F",
+      "disasm": "bl #0x40e1a3d0",
+      "subsystem": "01_boot_runner",
+      "note": "bl 0x40E1A3D0 (post-config AF setup)"
+    },
+    {
+      "va": "0x40E2CCF0",
+      "word": "0xD2819013",
+      "disasm": "mov x19, #0xc80",
+      "subsystem": "01_boot_runner",
+      "note": "0x40E2CCC0 runner loads x19=0xA03870C80"
+    },
+    {
+      "va": "0x40E2CD20",
+      "word": "0x6B09011F",
+      "disasm": "cmp w8, w9",
+      "subsystem": "01_boot_runner",
+      "note": "Compare AF frame seq [x19+0x89FD8] vs [x19+0x8B280]"
+    },
+    {
+      "va": "0x40E2CD94",
+      "word": "0x97FF4AE5",
+      "disasm": "bl #0x40dff928",
+      "subsystem": "01_boot_runner",
+      "note": "bl 0x40DFF928 (grid geometry & IPU double-buffer prep)"
+    },
+    {
+      "va": "0x40E18DD0",
+      "word": "0xF940B2C8",
+      "disasm": "ldr x8, [x22, #0x160]",
+      "subsystem": "02_config_xopt",
+      "note": "Load 2x fine Grid A window params [x22+0x160]"
+    },
+    {
+      "va": "0x40E18DD4",
+      "word": "0xF908B268",
+      "disasm": "str x8, [x19, #0x1160]",
+      "subsystem": "02_config_xopt",
+      "note": "Store offset_1160..1167 -> [x19+0x1160]"
+    },
+    {
+      "va": "0x40E18DD8",
+      "word": "0xF940B6C8",
+      "disasm": "ldr x8, [x22, #0x168]",
+      "subsystem": "02_config_xopt",
+      "note": "Load Bank-0 offset params [x22+0x168]"
+    },
+    {
+      "va": "0x40E18DDC",
+      "word": "0xF908B668",
+      "disasm": "str x8, [x19, #0x1168]",
+      "subsystem": "02_config_xopt",
+      "note": "Store offset_1168/116A -> [x19+0x1168]"
+    },
+    {
+      "va": "0x40E191C0",
+      "word": "0xB945CF28",
+      "disasm": "ldr w8, [x25, #0x5cc]",
+      "subsystem": "02_config_xopt",
+      "note": "Load vertical strip phase [x25+0x5CC]"
+    },
+    {
+      "va": "0x40E191C4",
+      "word": "0x71000D1F",
+      "disasm": "cmp w8, #3",
+      "subsystem": "02_config_xopt",
+      "note": "Clamp row_shift_64 < 3 (0..2)"
+    },
+    {
+      "va": "0x40E191CC",
+      "word": "0xB911EE68",
+      "disasm": "str w8, [x19, #0x11ec]",
+      "subsystem": "02_config_xopt",
+      "note": "Store row_shift_64 -> [x19+0x11EC] (x_opt+0x64)"
+    },
+    {
+      "va": "0x40E191F8",
+      "word": "0xB941B320",
+      "disasm": "ldr w0, [x25, #0x1b0]",
+      "subsystem": "02_config_xopt",
+      "note": "Load AF area selector [x25+0x1B0]"
+    },
+    {
+      "va": "0x40E191FC",
+      "word": "0x97FFD2D9",
+      "disasm": "bl #0x40e0dd60",
+      "subsystem": "02_config_xopt",
+      "note": "bl 0x40E0DD60 (area family mapper)"
+    },
+    {
+      "va": "0x40E19200",
+      "word": "0xB9119E60",
+      "disasm": "str w0, [x19, #0x119c]",
+      "subsystem": "02_config_xopt",
+      "note": "Store area family -> [x19+0x119C] (x_opt+0x14)"
+    },
+    {
+      "va": "0x40E192D8",
+      "word": "0x97F97C90",
+      "disasm": "bl #0x40c78518",
+      "subsystem": "02_config_xopt",
+      "note": "bl 0x40C78518 (live view dimension lookup)"
+    },
+    {
+      "va": "0x40E192E8",
+      "word": "0x79251A68",
+      "disasm": "strh w8, [x19, #0x128c]",
+      "subsystem": "02_config_xopt",
+      "note": "Store live view width -> [x19+0x128C] (x_opt+0x104)"
+    },
+    {
+      "va": "0x40E19308",
+      "word": "0xB941A328",
+      "disasm": "ldr w8, [x25, #0x1a0]",
+      "subsystem": "02_config_xopt",
+      "note": "Load focus/servo mode [x25+0x1A0]"
+    },
+    {
+      "va": "0x40E19318",
+      "word": "0xB911B668",
+      "disasm": "str w8, [x19, #0x11b4]",
+      "subsystem": "02_config_xopt",
+      "note": "Store servo mode 1..3 -> [x19+0x11B4] (x_opt+0x2C)"
+    },
+    {
+      "va": "0x40E19320",
+      "word": "0x97FFD27E",
+      "disasm": "bl #0x40e0dd18",
+      "subsystem": "02_config_xopt",
+      "note": "bl 0x40E0DD18 (subject tracking active mapper)"
+    },
+    {
+      "va": "0x40E19328",
+      "word": "0xB911A260",
+      "disasm": "str w0, [x19, #0x11a0]",
+      "subsystem": "02_config_xopt",
+      "note": "Store subject tracking flag -> [x19+0x11A0] (x_opt+0x18)"
+    },
+    {
+      "va": "0x40E1947C",
+      "word": "0xB9420B2A",
+      "disasm": "ldr w10, [x25, #0x208]",
+      "subsystem": "02_config_xopt",
+      "note": "Load a3 Blocked Shot AF Response [x25+0x208]"
+    },
+    {
+      "va": "0x40E1948C",
+      "word": "0x7100155F",
+      "disasm": "cmp w10, #5",
+      "subsystem": "02_config_xopt",
+      "note": "Check (a3_occ - 1) < 5 (levels 0..4)"
+    },
+    {
+      "va": "0x40E19494",
+      "word": "0xB911D26A",
+      "disasm": "str w10, [x19, #0x11d0]",
+      "subsystem": "02_config_xopt",
+      "note": "Store a3_occ -> [x19+0x11D0] (x_opt+0x48)"
+    },
+    {
+      "va": "0x40E19498",
+      "word": "0xB9420F2A",
+      "disasm": "ldr w10, [x25, #0x20c]",
+      "subsystem": "02_config_xopt",
+      "note": "Load a3 Subject Motion [x25+0x20C]"
+    },
+    {
+      "va": "0x40E194A4",
+      "word": "0xB911D66A",
+      "disasm": "str w10, [x19, #0x11d4]",
+      "subsystem": "02_config_xopt",
+      "note": "Store a3_motion (0/1) -> [x19+0x11D4] (x_opt+0x4C)"
+    },
+    {
+      "va": "0x40E197F4",
+      "word": "0xB943572A",
+      "disasm": "ldr w10, [x25, #0x354]",
+      "subsystem": "02_config_xopt",
+      "note": "Load camera orientation [x25+0x354]"
+    },
+    {
+      "va": "0x40E19808",
+      "word": "0xB912CA6A",
+      "disasm": "str w10, [x19, #0x12c8]",
+      "subsystem": "02_config_xopt",
+      "note": "Store orient_140 (0..3) -> [x19+0x12C8] (x_opt+0x140)"
+    },
+    {
+      "va": "0x40E199D8",
+      "word": "0xF9442328",
+      "disasm": "ldr x8, [x25, #0x840]",
+      "subsystem": "02_config_xopt",
+      "note": "Load subject_detect [x25+0x840]"
+    },
+    {
+      "va": "0x40E199DC",
+      "word": "0xF9096A68",
+      "disasm": "str x8, [x19, #0x12d0]",
+      "subsystem": "02_config_xopt",
+      "note": "Store subject_detect -> [x19+0x12D0] (x_opt+0x148)"
+    },
+    {
+      "va": "0x40E19B40",
+      "word": "0x5298D809",
+      "disasm": "mov w9, #0xc6c0",
+      "subsystem": "02_config_xopt",
+      "note": "Hold timer threshold lo16 0xC6C0 (0x2DC6C0 = 3,000,000 raw ticks)"
+    },
+    {
+      "va": "0x40E19B44",
+      "word": "0x72A005A9",
+      "disasm": "movk w9, #0x2d, lsl #16",
+      "subsystem": "02_config_xopt",
+      "note": "Hold timer threshold hi16 0x002D (0x2DC6C0 -> 0x40E23648; time unit untraced)"
+    },
+    {
+      "va": "0x40E19B5C",
+      "word": "0x940026BB",
+      "disasm": "bl #0x40e23648",
+      "subsystem": "02_config_xopt",
+      "note": "bl 0x40E23648 (hold timer state check)"
+    },
+    {
+      "va": "0x40DFF96C",
+      "word": "0xD287AA00",
+      "disasm": "mov x0, #0x3d50",
+      "subsystem": "03_dual_grid",
+      "note": "IPU double-buffer dst lo16 0x3D50 (0xA037D3D50)"
+    },
+    {
+      "va": "0x40DFF970",
+      "word": "0xD28D1701",
+      "disasm": "mov x1, #0x68b8",
+      "subsystem": "03_dual_grid",
+      "note": "IPU double-buffer src lo16 0x68B8 (0xA037D68B8)"
+    },
+    {
+      "va": "0x40DFF98C",
+      "word": "0x52856D02",
+      "disasm": "mov w2, #0x2b68",
+      "subsystem": "03_dual_grid",
+      "note": "IPU double-buffer copy length 0x2B68 bytes"
+    },
+    {
+      "va": "0x40DFF990",
+      "word": "0x9411EBDC",
+      "disasm": "bl #0x4127a900",
+      "subsystem": "03_dual_grid",
+      "note": "bl memcpy(0xA037D3D50, 0xA037D68B8, 0x2B68)"
+    },
+    {
+      "va": "0x40DFFC80",
+      "word": "0x79620909",
+      "disasm": "ldrh w9, [x8, #0x1104]",
+      "subsystem": "03_dual_grid",
+      "note": "Load raw x0_half [x8+0x1104]"
+    },
+    {
+      "va": "0x40DFFCA4",
+      "word": "0x79418508",
+      "disasm": "ldrh w8, [x8, #0xc2]",
+      "subsystem": "03_dual_grid",
+      "note": "Load sensor frame height [x8+0xC2]"
+    },
+    {
+      "va": "0x40DFFCB0",
+      "word": "0x0B091129",
+      "disasm": "add w9, w9, w9, lsl #4",
+      "subsystem": "03_dual_grid",
+      "note": "Compute 17 * row_pitch (w9 + w9<<4)"
+    },
+    {
+      "va": "0x40DFFCC4",
+      "word": "0x2909234A",
+      "disasm": "stp w10, w8, [x26, #0x48]",
+      "subsystem": "03_dual_grid",
+      "note": "Store x0 (+0x48) & y0 (+0x4C) in 0xA037D9650"
+    },
+    {
+      "va": "0x40DFFD18",
+      "word": "0x796211D2",
+      "disasm": "ldrh w18, [x14, #0x1108]",
+      "subsystem": "03_dual_grid",
+      "note": "Load col_pitch_half [x14+0x1108]"
+    },
+    {
+      "va": "0x40DFFD1C",
+      "word": "0x79620DC0",
+      "disasm": "ldrh w0, [x14, #0x1106]",
+      "subsystem": "03_dual_grid",
+      "note": "Load col_w_half [x14+0x1106]"
+    },
+    {
+      "va": "0x40DFFD34",
+      "word": "0x531F7A52",
+      "disasm": "lsl w18, w18, #1",
+      "subsystem": "03_dual_grid",
+      "note": "col_pitch = 2 * col_pitch_half"
+    },
+    {
+      "va": "0x40DFFD38",
+      "word": "0x531F7800",
+      "disasm": "lsl w0, w0, #1",
+      "subsystem": "03_dual_grid",
+      "note": "col_w = 2 * col_w_half (col_pitch!=col_w => 2x overlap)"
+    },
+    {
+      "va": "0x40DFFD48",
+      "word": "0x29080352",
+      "disasm": "stp w18, w0, [x26, #0x40]",
+      "subsystem": "03_dual_grid",
+      "note": "Store col_pitch (+0x40) & col_w (+0x44) in 0xA037D9650"
+    },
+    {
+      "va": "0x40E1E364",
+      "word": "0xD288068A",
+      "disasm": "mov x10, #0x4034",
+      "subsystem": "03_dual_grid",
+      "note": "Grid B 20-slot ring base lo16 0x4034 (0xA037F4034)"
+    },
+    {
+      "va": "0x40E1E398",
+      "word": "0x71004D7F",
+      "disasm": "cmp w11, #0x13",
+      "subsystem": "03_dual_grid",
+      "note": "Grid B ring wrap cmp #0x13 (20 slots: 0..19)"
+    },
+    {
+      "va": "0x40E1E3B0",
+      "word": "0x5285D988",
+      "disasm": "mov w8, #0x2ecc",
+      "subsystem": "03_dual_grid",
+      "note": "Grid B slot stride 0x2ECC bytes"
+    },
+    {
+      "va": "0x40E1E3B4",
+      "word": "0x9BA82960",
+      "disasm": "umaddl x0, w11, w8, x10",
+      "subsystem": "03_dual_grid",
+      "note": "Compute ring slot ptr = base + idx * 0x2ECC"
+    },
+    {
+      "va": "0x40E09074",
+      "word": "0xD2809B08",
+      "disasm": "mov x8, #0x4d8",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Load multi-subject mode flag addr 0xA029204D8"
+    },
+    {
+      "va": "0x40E09094",
+      "word": "0xD2809B88",
+      "disasm": "mov x8, #0x4dc",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Load tracked subject slot idx addr 0xA029204DC"
+    },
+    {
+      "va": "0x40E090DC",
+      "word": "0xF9005149",
+      "disasm": "str x9, [x10, #0xa0]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Store tracked x_ipu -> [0xA037D9650 + 0xA0]"
+    },
+    {
+      "va": "0x40E0910C",
+      "word": "0xF900512A",
+      "disasm": "str x10, [x9, #0xa0]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Store primary x_ipu (0xA037D3D60) -> [0xA037D9650 + 0xA0]"
+    },
+    {
+      "va": "0x40E09124",
+      "word": "0xB9000128",
+      "disasm": "str w8, [x9]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Store tracked subject gid -> [0xA029204E8]"
+    },
+    {
+      "va": "0x40E09194",
+      "word": "0x39402028",
+      "disasm": "ldrb w8, [x1, #8]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Load active-head flag u8[x_ipu + 0x08]"
+    },
+    {
+      "va": "0x40E09198",
+      "word": "0x340036E8",
+      "disasm": "cbz w8, #0x40e09874",
+      "subsystem": "04_ipu_arbitration",
+      "note": "cbz w8 -> 0x40E09874 (head full-containment pre-pass)"
+    },
+    {
+      "va": "0x40E09218",
+      "word": "0x79420B68",
+      "disasm": "ldrh w8, [x27, #0x104]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Load live view width u16[x_opt + 0x104]"
+    },
+    {
+      "va": "0x40E0921C",
+      "word": "0x711E011F",
+      "disasm": "cmp w8, #0x780",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Compare width vs #0x780 (1920)"
+    },
+    {
+      "va": "0x40E09220",
+      "word": "0x540005E3",
+      "disasm": "b.lo #0x40e092dc",
+      "subsystem": "04_ipu_arbitration",
+      "note": "b.lo 0x40E092DC (< 0x780 uses 0x40E0B8C0; >= uses 0x40E0A2C0)"
+    },
+    {
+      "va": "0x40E092C8",
+      "word": "0x940003FE",
+      "disasm": "bl #0x40e0a2c0",
+      "subsystem": "04_ipu_arbitration",
+      "note": "bl 0x40E0A2C0 (evaluate Whole box +0x88)"
+    },
+    {
+      "va": "0x40E094A8",
+      "word": "0x71000A9F",
+      "disasm": "cmp w20, #2",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Portrait check (orient_140 - 1) < 2 -> w4=1 row dilation"
+    },
+    {
+      "va": "0x40E094D0",
+      "word": "0x9400037C",
+      "disasm": "bl #0x40e0a2c0",
+      "subsystem": "04_ipu_arbitration",
+      "note": "bl 0x40E0A2C0 (evaluate Head box +0x24, w5=1)"
+    },
+    {
+      "va": "0x40E094F4",
+      "word": "0x79C0CEE8",
+      "disasm": "ldrsh w8, [x23, #0x66]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Load Eye #1 height i16[x_ipu + 0x66]"
+    },
+    {
+      "va": "0x40E094F8",
+      "word": "0x7103011F",
+      "disasm": "cmp w8, #0xc0",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Portrait #0xC0 (192) Eye #1 height gate"
+    },
+    {
+      "va": "0x40E094FC",
+      "word": "0x5400028B",
+      "disasm": "b.lt #0x40e0954c",
+      "subsystem": "04_ipu_arbitration",
+      "note": "b.lt 0x40E0954C (skip Eye #1 in portrait if h < 192)"
+    },
+    {
+      "va": "0x40E09544",
+      "word": "0x9400035F",
+      "disasm": "bl #0x40e0a2c0",
+      "subsystem": "04_ipu_arbitration",
+      "note": "bl 0x40E0A2C0 (evaluate Eye #1 +0x60, w4=0, w5=0)"
+    },
+    {
+      "va": "0x40E0956C",
+      "word": "0x7103011F",
+      "disasm": "cmp w8, #0xc0",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Portrait #0xC0 (192) Eye #2 height gate"
+    },
+    {
+      "va": "0x40E095B8",
+      "word": "0x94000342",
+      "disasm": "bl #0x40e0a2c0",
+      "subsystem": "04_ipu_arbitration",
+      "note": "bl 0x40E0A2C0 (evaluate Eye #2 +0x74, w4=0, w5=0)"
+    },
+    {
+      "va": "0x40E095CC",
+      "word": "0xB9401908",
+      "disasm": "ldr w8, [x8, #0x18]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Load [x_opt+0x18] (AF-C tracking skips Torso if Head exists)"
+    },
+    {
+      "va": "0x40E09628",
+      "word": "0x94000326",
+      "disasm": "bl #0x40e0a2c0",
+      "subsystem": "04_ipu_arbitration",
+      "note": "bl 0x40E0A2C0 (evaluate Torso +0x38, w5=1)"
+    },
+    {
+      "va": "0x40E09828",
+      "word": "0x6B02010A",
+      "disasm": "subs w10, w8, w2",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Compute res[Eye] - res[Head]"
+    },
+    {
+      "va": "0x40E0982C",
+      "word": "0x528BBFEB",
+      "disasm": "mov w11, #0x5dff",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Eye-vs-Head gate lo16 0x5DFF (0x15DFF = 89,599)"
+    },
+    {
+      "va": "0x40E09834",
+      "word": "0x72A0002B",
+      "disasm": "movk w11, #1, lsl #16",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Eye-vs-Head gate hi16 0x0001 (0x15DFF)"
+    },
+    {
+      "va": "0x40E09838",
+      "word": "0x6B0B015F",
+      "disasm": "cmp w10, w11",
+      "subsystem": "04_ipu_arbitration",
+      "note": "cmp |res[Eye] - res[Head]| vs 0x15DFF"
+    },
+    {
+      "va": "0x40E0983C",
+      "word": "0x5400128C",
+      "disasm": "b.gt #0x40e09a8c",
+      "subsystem": "04_ipu_arbitration",
+      "note": "b.gt 0x40E09A8C (Head overrides Eye when diff > 89,599)"
+    },
+    {
+      "va": "0x40E0994C",
+      "word": "0x6B01009F",
+      "disasm": "cmp w4, w1",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Head pre-pass: full column containment overlap >= col_w"
+    },
+    {
+      "va": "0x40E09A30",
+      "word": "0x7157C23F",
+      "disasm": "cmp w17, #0x5f0, lsl #12",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Head pre-pass: full vertical strip overlap > 0x5F (>= 96)"
+    },
+    {
+      "va": "0x40E09A78",
+      "word": "0x17FFFDE8",
+      "disasm": "b #0x40e09218",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Jump back to 0x40E09218 after head bounds pre-pass"
+    },
+    {
+      "va": "0x40E09D64",
+      "word": "0x7962C129",
+      "disasm": "ldrh w9, [x9, #0x1160]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Read offset_1160 for Grid A -> Grid B col mapping"
+    },
+    {
+      "va": "0x40E09D74",
+      "word": "0x53017D6B",
+      "disasm": "lsr w11, w11, #1",
+      "subsystem": "04_ipu_arbitration",
+      "note": "fine_col >> 1 for coarse Grid B column writeback"
+    },
+    {
+      "va": "0x40E09D90",
+      "word": "0x790001A9",
+      "disasm": "strh w9, [x13]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "Store winning coarse col -> u16[0xA037D9440]"
+    },
+    {
+      "va": "0x40E0A360",
+      "word": "0x0B100232",
+      "disasm": "add w18, w17, w16",
+      "subsystem": "05_spatial_tiers",
+      "note": "Box column interval right edge x_c + col_w"
+    },
+    {
+      "va": "0x40E0A3D8",
+      "word": "0x0B8E418F",
+      "disasm": "add w15, w12, w14, asr #16",
+      "subsystem": "05_spatial_tiers",
+      "note": "y0_eff = y0 + row_shift_64 * 0x60"
+    },
+    {
+      "va": "0x40E0A3E0",
+      "word": "0x110181E1",
+      "disasm": "add w1, w15, #0x60",
+      "subsystem": "05_spatial_tiers",
+      "note": "Vertical strip height #0x60 (96) in #0x120 (288) pitch"
+    },
+    {
+      "va": "0x40E0A84C",
+      "word": "0x36000184",
+      "disasm": "tbz w4, #0, #0x40e0a87c",
+      "subsystem": "05_spatial_tiers",
+      "note": "tbz w4, #0 -> skip 1-row dilation when not portrait"
+    },
+    {
+      "va": "0x40E0A858",
+      "word": "0x7100057F",
+      "disasm": "cmp w11, #1",
+      "subsystem": "05_spatial_tiers",
+      "note": "Dilate only when vertical span == 1 row"
+    },
+    {
+      "va": "0x40E0A880",
+      "word": "0x4B0003AB",
+      "disasm": "sub w11, w29, w0",
+      "subsystem": "05_spatial_tiers",
+      "note": "col_span = w29 - w0 (c1 - c0)"
+    },
+    {
+      "va": "0x40E0A884",
+      "word": "0x7100117F",
+      "disasm": "cmp w11, #4",
+      "subsystem": "05_spatial_tiers",
+      "note": "Tier 1 gate: cmp col_span, #4 (<=4 => raw MIN)"
+    },
+    {
+      "va": "0x40E0A8D4",
+      "word": "0x7100065F",
+      "disasm": "cmp w18, #1",
+      "subsystem": "05_spatial_tiers",
+      "note": "Grid A status gate: cmp st, #1 (st <= 1 valid)"
+    },
+    {
+      "va": "0x40E0A8E0",
+      "word": "0x6B12037F",
+      "disasm": "cmp w27, w18",
+      "subsystem": "05_spatial_tiers",
+      "note": "Tier 1 (col_span <= 4): signed MIN selection"
+    },
+    {
+      "va": "0x40E0AA18",
+      "word": "0x79C00B88",
+      "disasm": "ldrsh w8, [x28, #4]",
+      "subsystem": "05_spatial_tiers",
+      "note": "Secondary cross-check: load box_w i16[box + 4]"
+    },
+    {
+      "va": "0x40E0AA1C",
+      "word": "0x7108FD1F",
+      "disasm": "cmp w8, #0x23f",
+      "subsystem": "05_spatial_tiers",
+      "note": "Secondary cross-check gate: box_w <= #0x23F (575)"
+    },
+    {
+      "va": "0x40E0AB34",
+      "word": "0x7100157F",
+      "disasm": "cmp w11, #5",
+      "subsystem": "05_spatial_tiers",
+      "note": "Tier 2/3 gate: cmp col_span, #5 (==5 Pair-Clu, >=6 P33)"
+    },
+    {
+      "va": "0x40E0AB6C",
+      "word": "0x94000137",
+      "disasm": "bl #0x40e0b048",
+      "subsystem": "05_spatial_tiers",
+      "note": "bl 0x40E0B048 (col_span == 5 Pair-Consensus Cluster)"
+    },
+    {
+      "va": "0x40E0AC0C",
+      "word": "0x9400019D",
+      "disasm": "bl #0x40e0b280",
+      "subsystem": "05_spatial_tiers",
+      "note": "bl 0x40E0B280 (col_span >= 6 P33 Trimmed Cluster)"
+    },
+    {
+      "va": "0x40E0AAEC",
+      "word": "0x94000239",
+      "disasm": "bl #0x40e0b3d0",
+      "subsystem": "05_spatial_tiers",
+      "note": "bl 0x40E0B3D0 (Bank-1 [p90+0x08] channel pair-consensus check)"
+    },
+    {
+      "va": "0x40E0AF2C",
+      "word": "0x940001A7",
+      "disasm": "bl #0x40e0b5c8",
+      "subsystem": "05_spatial_tiers",
+      "note": "bl 0x40E0B5C8 (Pre-Smoothed Grid B cluster check)"
+    },
+    {
+      "va": "0x40E0B030",
+      "word": "0x529E8029",
+      "disasm": "mov w9, #0xf401",
+      "subsystem": "05_spatial_tiers",
+      "note": "Grid B near-override lo16 0xF401 (0x1F401 = 128,001)"
+    },
+    {
+      "va": "0x40E0B038",
+      "word": "0x72A00029",
+      "disasm": "movk w9, #1, lsl #16",
+      "subsystem": "05_spatial_tiers",
+      "note": "Grid B near-override hi16 0x0001 (0x1F401)"
+    },
+    {
+      "va": "0x40E0B0B0",
+      "word": "0x710005FF",
+      "disasm": "cmp w15, #1",
+      "subsystem": "05_spatial_tiers",
+      "note": "0x40E0B048 collects Grid A cells with st <= 1"
+    },
+    {
+      "va": "0x40E0B120",
+      "word": "0x9411B978",
+      "disasm": "bl #0x41279700",
+      "subsystem": "05_spatial_tiers",
+      "note": "bl qsort(0x41279700) ascending via comparator 0x40E04EC8"
+    },
+    {
+      "va": "0x40E0B128",
+      "word": "0x5285800C",
+      "disasm": "mov w12, #0x2c00",
+      "subsystem": "05_spatial_tiers",
+      "note": "Cluster tol knee lo16 0x2C00 (0x12C00 = 76,800)"
+    },
+    {
+      "va": "0x40E0B134",
+      "word": "0x5286400D",
+      "disasm": "mov w13, #0x3200",
+      "subsystem": "05_spatial_tiers",
+      "note": "Cluster tol floor 0x3200 (12,800 defocus units)"
+    },
+    {
+      "va": "0x40E0B198",
+      "word": "0x7100063F",
+      "disasm": "cmp w17, #1",
+      "subsystem": "05_spatial_tiers",
+      "note": "Pair-consensus threshold: count > 1 (>= 2 agreeing cells)"
+    },
+    {
+      "va": "0x40E0B268",
+      "word": "0x9AC90C00",
+      "disasm": "sdiv x0, x0, x9",
+      "subsystem": "05_spatial_tiers",
+      "note": "sdiv cluster mean in 0x40E0B048"
+    },
+    {
+      "va": "0x40E0B368",
+      "word": "0x52955568",
+      "disasm": "mov w8, #0xaaab",
+      "subsystem": "05_spatial_tiers",
+      "note": "0x40E0B280 magic /3 lo16 0xAAAB (0xAAAAAAAB)"
+    },
+    {
+      "va": "0x40E0B374",
+      "word": "0xD361FD15",
+      "disasm": "lsr x21, x8, #0x21",
+      "subsystem": "05_spatial_tiers",
+      "note": "0x40E0B280 idx = (N * 0xAAAAAAAB) >> 33 == N // 3 (P33)"
+    },
+    {
+      "va": "0x40E0B3A4",
+      "word": "0x94000119",
+      "disasm": "bl #0x40e0b808",
+      "subsystem": "05_spatial_tiers",
+      "note": "bl 0x40E0B808 (sdiv cluster mean around P33 seed)"
+    },
+    {
+      "va": "0x40E0B44C",
+      "word": "0x7100063F",
+      "disasm": "cmp w17, #1",
+      "subsystem": "05_spatial_tiers",
+      "note": "0x40E0B3D0 Bank-1 [p90+0x08] channel status <= 1 gate"
+    },
+    {
+      "va": "0x40E0B630",
+      "word": "0x710005FF",
+      "disasm": "cmp w15, #1",
+      "subsystem": "05_spatial_tiers",
+      "note": "0x40E0B5C8 Grid B status <= 1 gate"
+    },
+    {
+      "va": "0x40E0B8AC",
+      "word": "0x9AC80C00",
+      "disasm": "sdiv x0, x0, x8",
+      "subsystem": "05_spatial_tiers",
+      "note": "sdiv cluster mean in 0x40E0B808"
+    },
+    {
+      "va": "0x40E0B8C0",
+      "word": "0xD10443FF",
+      "disasm": "sub sp, sp, #0x110",
+      "subsystem": "05_spatial_tiers",
+      "note": "0x40E0B8C0 (< 0x780 evaluator) prologue"
+    },
+    {
+      "va": "0x40E02028",
+      "word": "0xD10203FF",
+      "disasm": "sub sp, sp, #0x80",
+      "subsystem": "06_fallback_modes",
+      "note": "Single-Point spatial solver 0x40E02028 prologue"
+    },
+    {
+      "va": "0x40E0217C",
+      "word": "0x7100057F",
+      "disasm": "cmp w11, #1",
+      "subsystem": "06_fallback_modes",
+      "note": "Single-Point Grid B st <= 1 gate"
+    },
+    {
+      "va": "0x40E060AC",
+      "word": "0xB941494B",
+      "disasm": "ldr w11, [x10, #0x148]",
+      "subsystem": "06_fallback_modes",
+      "note": "Load subject_detect [x10+0x148] in 3-col latch"
+    },
+    {
+      "va": "0x40E060B0",
+      "word": "0x7100157F",
+      "disasm": "cmp w11, #5",
+      "subsystem": "06_fallback_modes",
+      "note": "Check subject_detect == 5 (Birds)"
+    },
+    {
+      "va": "0x40E07288",
+      "word": "0xD101C3FF",
+      "disasm": "sub sp, sp, #0x70",
+      "subsystem": "06_fallback_modes",
+      "note": "Zone/Area MIN spatial solver 0x40E07288 prologue"
+    },
+    {
+      "va": "0x40E0A14C",
+      "word": "0x97FFF44F",
+      "disasm": "bl #0x40e07288",
+      "subsystem": "06_fallback_modes",
+      "note": "0x40E0A058 delegates to Zone MIN 0x40E07288"
+    },
+    {
+      "va": "0x40E105F0",
+      "word": "0xD10783FF",
+      "disasm": "sub sp, sp, #0x1e0",
+      "subsystem": "07_cand_poly",
+      "note": "Candidate A/B arbitrator 0x40E105F0 prologue"
+    },
+    {
+      "va": "0x40E107A4",
+      "word": "0xB9402D0A",
+      "disasm": "ldr w10, [x8, #0x2c]",
+      "subsystem": "07_cand_poly",
+      "note": "Load servo mode [x_opt+0x2C] in arbitrator"
+    },
+    {
+      "va": "0x40E1083C",
+      "word": "0xB940190B",
+      "disasm": "ldr w11, [x8, #0x18]",
+      "subsystem": "07_cand_poly",
+      "note": "Load subject tracking [x_opt+0x18] in arbitrator"
+    },
+    {
+      "va": "0x40E15E58",
+      "word": "0xF81C0FF8",
+      "disasm": "str x24, [sp, #-0x40]!",
+      "subsystem": "07_cand_poly",
+      "note": "Candidate defocus-to-steps converter 0x40E15E58 prologue"
+    },
+    {
+      "va": "0x40E15F10",
+      "word": "0xB940714A",
+      "disasm": "ldr w10, [x10, #0x70]",
+      "subsystem": "07_cand_poly",
+      "note": "Load calibration offset [x_opt+0x70]"
+    },
+    {
+      "va": "0x40E15F50",
+      "word": "0x5289BA76",
+      "disasm": "mov w22, #0x4dd3",
+      "subsystem": "07_cand_poly",
+      "note": "Fixed-point /1000 magic lo16 0x4DD3 (0x10624DD3)"
+    },
+    {
+      "va": "0x40E15F54",
+      "word": "0x72A20C56",
+      "disasm": "movk w22, #0x1062, lsl #16",
+      "subsystem": "07_cand_poly",
+      "note": "Fixed-point /1000 magic hi16 0x1062"
+    },
+    {
+      "va": "0x40E15F70",
+      "word": "0x9366FD08",
+      "disasm": "asr x8, x8, #0x26",
+      "subsystem": "07_cand_poly",
+      "note": "asr #0x26 (signed / 1000 shift)"
+    },
+    {
+      "va": "0x40E15F78",
+      "word": "0x97FE85CE",
+      "disasm": "bl #0x40db76b0",
+      "subsystem": "07_cand_poly",
+      "note": "bl 0x40DB76B0 (optical defocus-to-Q8-steps poly)"
+    },
+    {
+      "va": "0x40E15FB4",
+      "word": "0x4B882128",
+      "disasm": "sub w8, w9, w8, asr #8",
+      "subsystem": "07_cand_poly",
+      "note": "T_raw = H0 - (delta_q8 >> 8) (mount-polarity preserving)"
+    },
+    {
+      "va": "0x40DB76B0",
+      "word": "0xF81D0FF6",
+      "disasm": "str x22, [sp, #-0x30]!",
+      "subsystem": "07_cand_poly",
+      "note": "Pure read-only optical poly 0x40DB76B0 prologue"
+    },
+    {
+      "va": "0x40E12128",
+      "word": "0x7940050B",
+      "disasm": "ldrh w11, [x8, #2]",
+      "subsystem": "08_temporal_ring",
+      "note": "Load Q8 F_eff u16[P30 + 2]"
+    },
+    {
+      "va": "0x40E12130",
+      "word": "0x710B517F",
+      "disasm": "cmp w11, #0x2d4",
+      "subsystem": "08_temporal_ring",
+      "note": "F_eff breakpoint 1: cmp #0x2D4 (f/2.83)"
+    },
+    {
+      "va": "0x40E12140",
+      "word": "0x7110017F",
+      "disasm": "cmp w11, #0x400",
+      "subsystem": "08_temporal_ring",
+      "note": "F_eff breakpoint 2: cmp #0x400 (f/4.00)"
+    },
+    {
+      "va": "0x40E12150",
+      "word": "0x7116A57F",
+      "disasm": "cmp w11, #0x5a9",
+      "subsystem": "08_temporal_ring",
+      "note": "F_eff breakpoint 3: cmp #0x5A9 (f/5.66)"
+    },
+    {
+      "va": "0x40E12160",
+      "word": "0x7120017F",
+      "disasm": "cmp w11, #0x800",
+      "subsystem": "08_temporal_ring",
+      "note": "F_eff breakpoint 4: cmp #0x800 (f/8.00)"
+    },
+    {
+      "va": "0x40E12170",
+      "word": "0x712D3D7F",
+      "disasm": "cmp w11, #0xb4f",
+      "subsystem": "08_temporal_ring",
+      "note": "F_eff breakpoint 5: cmp #0xB4F (f/11.31)"
+    },
+    {
+      "va": "0x40E12180",
+      "word": "0x7140057F",
+      "disasm": "cmp w11, #1, lsl #12",
+      "subsystem": "08_temporal_ring",
+      "note": "F_eff breakpoint 6: cmp #0x1000 (f/16.00)"
+    },
+    {
+      "va": "0x40E121A8",
+      "word": "0xD10203FF",
+      "disasm": "sub sp, sp, #0x80",
+      "subsystem": "08_temporal_ring",
+      "note": "Temporal ring push 0x40E121A8 prologue"
+    },
+    {
+      "va": "0x40E12210",
+      "word": "0xD297EA0A",
+      "disasm": "mov x10, #0xbf50",
+      "subsystem": "08_temporal_ring",
+      "note": "Temporal unit array base lo16 0xBF50 (0xA037DBF50)"
+    },
+    {
+      "va": "0x40E12220",
+      "word": "0x52833E09",
+      "disasm": "mov w9, #0x19f0",
+      "subsystem": "08_temporal_ring",
+      "note": "Temporal unit stride 0x19F0 bytes"
+    },
+    {
+      "va": "0x40E13DF0",
+      "word": "0xD10343FF",
+      "disasm": "sub sp, sp, #0xd0",
+      "subsystem": "08_temporal_ring",
+      "note": "64-frame temporal filter 0x40E13DF0 prologue"
+    },
+    {
+      "va": "0x40E13EFC",
+      "word": "0x94119A81",
+      "disasm": "bl #0x4127a900",
+      "subsystem": "08_temporal_ring",
+      "note": "bl memcpy(U+0x1900, U+0x193C, 0x38) history copy"
+    },
+    {
+      "va": "0x40E14D50",
+      "word": "0x1ACB0DAD",
+      "disasm": "sdiv w13, w13, w11",
+      "subsystem": "08_temporal_ring",
+      "note": "sdiv temporal window average -> [U+0x1908]"
+    },
+    {
+      "va": "0x40E14D58",
+      "word": "0xB91909CD",
+      "disasm": "str w13, [x14, #0x1908]",
+      "subsystem": "08_temporal_ring",
+      "note": "Store filtered target -> [U+0x1908]"
+    },
+    {
+      "va": "0x40E14E00",
+      "word": "0x7942DD8F",
+      "disasm": "ldrh w15, [x12, #0x16e]",
+      "subsystem": "08_temporal_ring",
+      "note": "Load micro-damping lower thresh [x12+0x16E]"
+    },
+    {
+      "va": "0x40E14E18",
+      "word": "0x7942E190",
+      "disasm": "ldrh w16, [x12, #0x170]",
+      "subsystem": "08_temporal_ring",
+      "note": "Load micro-damping upper thresh [x12+0x170]"
+    },
+    {
+      "va": "0x40E16250",
+      "word": "0xF81D0FF6",
+      "disasm": "str x22, [sp, #-0x30]!",
+      "subsystem": "08_temporal_ring",
+      "note": "Temporal commit helper 0x40E16250 prologue"
+    },
+    {
+      "va": "0x40E1628C",
+      "word": "0x9411919D",
+      "disasm": "bl #0x4127a900",
+      "subsystem": "08_temporal_ring",
+      "note": "bl memcpy(U+0xAD4, U+0xAA8, 0x2C) state commit"
+    },
+    {
+      "va": "0x40E0E530",
+      "word": "0xD10483FF",
+      "disasm": "sub sp, sp, #0x120",
+      "subsystem": "09_deadband_servo",
+      "note": "Deadband & velocity servo 0x40E0E530 prologue"
+    },
+    {
+      "va": "0x40E0E54C",
+      "word": "0xD2974A19",
+      "disasm": "mov x25, #0xba50",
+      "subsystem": "09_deadband_servo",
+      "note": "Servo workspace base lo16 0xBA50 (0xA037DBA50)"
+    },
+    {
+      "va": "0x40E0E748",
+      "word": "0x321F03E8",
+      "disasm": "mov w8, #2",
+      "subsystem": "09_deadband_servo",
+      "note": "Set substate = 2 (velocity lead path)"
+    },
+    {
+      "va": "0x40E0E7C0",
+      "word": "0x97FE95F4",
+      "disasm": "bl #0x40db3f90",
+      "subsystem": "09_deadband_servo",
+      "note": "bl 0x40DB3F90 (read live H0 for deadband eval)"
+    },
+    {
+      "va": "0x40E0E7E4",
+      "word": "0x97FEA445",
+      "disasm": "bl #0x40db78f8",
+      "subsystem": "09_deadband_servo",
+      "note": "bl 0x40DB78F8 (steps-to-defocus inverse poly)"
+    },
+    {
+      "va": "0x40E0E7F4",
+      "word": "0x52807D09",
+      "disasm": "mov w9, #0x3e8",
+      "subsystem": "09_deadband_servo",
+      "note": "Scale residual defocus by *1000"
+    },
+    {
+      "va": "0x40E0E80C",
+      "word": "0x79400529",
+      "disasm": "ldrh w9, [x9, #2]",
+      "subsystem": "09_deadband_servo",
+      "note": "Load Q8 F_eff u16[P30 + 2] for deadband gate"
+    },
+    {
+      "va": "0x40E0E810",
+      "word": "0x710B513F",
+      "disasm": "cmp w9, #0x2d4",
+      "subsystem": "09_deadband_servo",
+      "note": "Compare F_eff vs #0x2D4 (f/2.83)"
+    },
+    {
+      "va": "0x40E0E814",
+      "word": "0x54001123",
+      "disasm": "b.lo #0x40e0ea38",
+      "subsystem": "09_deadband_servo",
+      "note": "b.lo 0x40E0EA38 (< f/2.83 => #0x500 deadband)"
+    },
+    {
+      "va": "0x40E0E818",
+      "word": "0x713C011F",
+      "disasm": "cmp w8, #0xf00",
+      "subsystem": "09_deadband_servo",
+      "note": "Deadband gate: cmp |q_scaled|, #0xF00 (>= f/2.83)"
+    },
+    {
+      "va": "0x40E0E81C",
+      "word": "0x5400112C",
+      "disasm": "b.gt #0x40e0ea40",
+      "subsystem": "09_deadband_servo",
+      "note": "b.gt 0x40E0EA40 (outside deadband => drive)"
+    },
+    {
+      "va": "0x40E0EA54",
+      "word": "0xB9404508",
+      "disasm": "ldr w8, [x8, #0x44]",
+      "subsystem": "09_deadband_servo",
+      "note": "Local pass-through: load filtered T_avg [U+0x1944]"
+    },
+    {
+      "va": "0x40E104AC",
+      "word": "0x97FFF821",
+      "disasm": "bl #0x40e0e530",
+      "subsystem": "09_deadband_servo",
+      "note": "0x40E104A0 calls bl 0x40E0E530"
+    },
+    {
+      "va": "0x40E104B0",
+      "word": "0xD2978114",
+      "disasm": "mov x20, #0xbc08",
+      "subsystem": "09_deadband_servo",
+      "note": "Servo commit target lo16 0xBC08 (0xA037DBC08)"
+    },
+    {
+      "va": "0x40E104DC",
+      "word": "0x29012280",
+      "disasm": "stp w0, w8, [x20, #8]",
+      "subsystem": "09_deadband_servo",
+      "note": "Commit H0 & T_drv -> [0xA037DBC08 + 8..15]"
+    },
+    {
+      "va": "0x4117A320",
+      "word": "0xF81F0FFE",
+      "disasm": "str x30, [sp, #-0x10]!",
+      "subsystem": "10_dma_dedup",
+      "note": "1,000-slot Lens DMA ring reader 0x4117A320 prologue"
+    },
+    {
+      "va": "0x4117A33C",
+      "word": "0x52948208",
+      "disasm": "mov w8, #0xa410",
+      "subsystem": "10_dma_dedup",
+      "note": "Ring byte length 0xA410 (1000 slots * 0x2A bytes)"
+    },
+    {
+      "va": "0x4117A34C",
+      "word": "0xD290580A",
+      "disasm": "mov x10, #0x82c0",
+      "subsystem": "10_dma_dedup",
+      "note": "Lens DMA ring base lo16 0x82C0 (0xA161E82C0)"
+    },
+    {
+      "va": "0x4117A354",
+      "word": "0xF2A2C3CA",
+      "disasm": "movk x10, #0x161e, lsl #16",
+      "subsystem": "10_dma_dedup",
+      "note": "Lens DMA ring base mid16 0x161E (0xA161E82C0)"
+    },
+    {
+      "va": "0x4117A364",
+      "word": "0x5280054B",
+      "disasm": "mov w11, #0x2a",
+      "subsystem": "10_dma_dedup",
+      "note": "Lens DMA slot stride 0x2A (42 bytes)"
+    },
+    {
+      "va": "0x40DEDC00",
+      "word": "0xF81D0FF6",
+      "disasm": "str x22, [sp, #-0x30]!",
+      "subsystem": "10_dma_dedup",
+      "note": "Motor command dispatcher/dedup 0x40DEDC00 prologue"
+    },
+    {
+      "va": "0x40DEDC54",
+      "word": "0xD283E108",
+      "disasm": "mov x8, #0x1f08",
+      "subsystem": "10_dma_dedup",
+      "note": "Last-command cache lo16 0x1F08 (0xA037D1F08)"
+    },
+    {
+      "va": "0x40DEDC64",
+      "word": "0xB9400109",
+      "disasm": "ldr w9, [x8]",
+      "subsystem": "10_dma_dedup",
+      "note": "Load cached command type [0xA037D1F08]"
+    },
+    {
+      "va": "0x40DEDC70",
+      "word": "0x6B08013F",
+      "disasm": "cmp w9, w8",
+      "subsystem": "10_dma_dedup",
+      "note": "Compare cached vs incoming motor command type"
+    },
+    {
+      "va": "0x40DEDFC0",
+      "word": "0x320003E0",
+      "disasm": "mov w0, #1",
+      "subsystem": "10_dma_dedup",
+      "note": "Dedup hit return path (w0 = 1, skip dispatch)"
+    },
+    {
+      "va": "0x40DEE028",
+      "word": "0x94000475",
+      "disasm": "bl #0x40def1fc",
+      "subsystem": "10_dma_dedup",
+      "note": "bl 0x40DEF1FC (lens motor command dispatch)"
+    },
+    {
+      "va": "0x40F2CA00",
+      "word": "0xD292B71D",
+      "disasm": "mov x29, #0x95b8",
+      "subsystem": "11_evf_exif",
+      "note": "EVF free-node pool lo16 0x95B8 (0xA03BB95B8)"
+    },
+    {
+      "va": "0x40F2CA18",
+      "word": "0xD292BA18",
+      "disasm": "mov x24, #0x95d0",
+      "subsystem": "11_evf_exif",
+      "note": "EVF display-box queue lo16 0x95D0 (0xA03BB95D0)"
+    },
+    {
+      "va": "0x40F2CA3C",
+      "word": "0x321D0BE2",
+      "disasm": "mov w2, #0x38",
+      "subsystem": "11_evf_exif",
+      "note": "Display-box node payload size 0x38 bytes"
+    },
+    {
+      "va": "0x40F2CA48",
+      "word": "0xD28F5A13",
+      "disasm": "mov x19, #0x7ad0",
+      "subsystem": "11_evf_exif",
+      "note": "Fallback box cache lo16 0x7AD0 (0xA03BB7AD0)"
+    },
+    {
+      "va": "0x40F2CA6C",
+      "word": "0xF9002FA8",
+      "disasm": "str x8, [x29, #0x58]",
+      "subsystem": "11_evf_exif",
+      "note": "Store 64-bit EVF frame timestamp -> [node + 0x58]"
+    },
+    {
+      "va": "0x40F2E814",
+      "word": "0xF9402EC8",
+      "disasm": "ldr x8, [x22, #0x58]",
+      "subsystem": "11_evf_exif",
+      "note": "Shutter capture matches [node + 0x58] timestamp"
+    },
+    {
+      "va": "0x40F2E828",
+      "word": "0xEB09011F",
+      "disasm": "cmp x8, x9",
+      "subsystem": "11_evf_exif",
+      "note": "Compute |node_ts - capture_ts| for closest EVF box"
+    },
+    {
+      "va": "0x40C7B5A4",
+      "word": "0x79C00808",
+      "disasm": "ldrsh w8, [x0, #4]",
+      "subsystem": "11_evf_exif",
+      "note": "0x40C7B5A4: rect -> center (cx, cy) = ((x0+x1)/2, (y0+y1)/2)"
+    },
+    {
+      "va": "0x40C7B5E0",
+      "word": "0x79400808",
+      "disasm": "ldrh w8, [x0, #4]",
+      "subsystem": "11_evf_exif",
+      "note": "0x40C7B5E0: rect -> size (w, h) = (x1-x0, y1-y0)"
+    },
+    {
+      "va": "0x406ED338",
+      "word": "0xF81C0FF8",
+      "disasm": "str x24, [sp, #-0x40]!",
+      "subsystem": "11_evf_exif",
+      "note": "EXIF MakerNote AFInfo2 writer 0x406ED338 prologue"
+    },
+    {
+      "va": "0x406ED34C",
+      "word": "0x52800A14",
+      "disasm": "mov w20, #0x50",
+      "subsystem": "11_evf_exif",
+      "note": "AFInfo2 buffer zero-init length 0x50 bytes"
+    },
+    {
+      "va": "0x406ED370",
+      "word": "0x528016E0",
+      "disasm": "mov w0, #0xb7",
+      "subsystem": "11_evf_exif",
+      "note": "MakerNote tag ID #0xB7 (AFInfo2)"
+    },
+    {
+      "va": "0x406ED418",
+      "word": "0x79007EA8",
+      "disasm": "strh w8, [x21, #0x3e]",
+      "subsystem": "11_evf_exif",
+      "note": "Write AFInfo2[0x3E] = image width (8256)"
+    },
+    {
+      "va": "0x406ED420",
+      "word": "0x790082A8",
+      "disasm": "strh w8, [x21, #0x40]",
+      "subsystem": "11_evf_exif",
+      "note": "Write AFInfo2[0x40] = image height (5504)"
+    },
+    {
+      "va": "0x406ED428",
+      "word": "0x790086A8",
+      "disasm": "strh w8, [x21, #0x42]",
+      "subsystem": "11_evf_exif",
+      "note": "Write AFInfo2[0x42] = box cx"
+    },
+    {
+      "va": "0x406ED430",
+      "word": "0x79008AA8",
+      "disasm": "strh w8, [x21, #0x44]",
+      "subsystem": "11_evf_exif",
+      "note": "Write AFInfo2[0x44] = box cy"
+    },
+    {
+      "va": "0x406ED43C",
+      "word": "0x79008EA8",
+      "disasm": "strh w8, [x21, #0x46]",
+      "subsystem": "11_evf_exif",
+      "note": "Write AFInfo2[0x46] = box w"
+    },
+    {
+      "va": "0x406ED44C",
+      "word": "0x1A9F17E9",
+      "disasm": "cset w9, eq",
+      "subsystem": "11_evf_exif",
+      "note": "cset w9, eq (preceding Site C E7AT Writer hook @ 0x406ED45C)"
+    },
+    {
+      "va": "0x406ED458",
+      "word": "0x790092AA",
+      "disasm": "strh w10, [x21, #0x48]",
+      "subsystem": "11_evf_exif",
+      "note": "Write AFInfo2[0x48] = box h"
+    },
+    {
+      "va": "0x406ED45C",
+      "word": "0x39012AA9",
+      "disasm": "strb w9, [x21, #0x4a]",
+      "subsystem": "11_evf_exif",
+      "note": "Write AFInfo2[0x4A] = primary/tracking flag (Site C hook @ 0x406ED45C)"
+    }
+  ]
+}

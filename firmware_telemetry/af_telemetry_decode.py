@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode E7AT v1, v2, v3, v4 & v5 48-byte internal AF telemetry from Nikon Z8 .NEF / .JPG bursts.
+"""Decode E7AT v1, v2, v3, v4, v5, v5.1 (v6), v5.2 (v7) & v5.3 (v8) 48-byte internal AF telemetry from Nikon Z8 .NEF / .JPG bursts.
 
 Zero mandatory third-party dependencies (includes a fast native TIFF/EXIF/MakerNote
 parser for both .NEF and .JPG). If OpenCV (`cv2`) and `numpy` are installed and
@@ -22,11 +22,17 @@ E7AT_V2_FMT = '<HBBI6iI2H4Bh2B'
 E7AT_V3_FMT = '<HBB2H7ihH4BH2B'
 E7AT_V4_FMT = '<HBB2H6ihHbB2H6B'
 E7AT_V5_FMT = '<HBB2H2i9h4H6B'
+E7AT_V51_FMT = '<HBB2H2i9h4H6B'
+E7AT_V52_FMT = '<HBB2H2i9h4H6B'
+E7AT_V53_FMT = '<HBB2H2i9h4H6B'
 assert struct.calcsize(E7AT_V1_FMT) == 48, f'Unexpected E7AT v1 size: {struct.calcsize(E7AT_V1_FMT)}'
 assert struct.calcsize(E7AT_V2_FMT) == 48, f'Unexpected E7AT v2 size: {struct.calcsize(E7AT_V2_FMT)}'
 assert struct.calcsize(E7AT_V3_FMT) == 48, f'Unexpected E7AT v3 size: {struct.calcsize(E7AT_V3_FMT)}'
 assert struct.calcsize(E7AT_V4_FMT) == 48, f'Unexpected E7AT v4 size: {struct.calcsize(E7AT_V4_FMT)}'
 assert struct.calcsize(E7AT_V5_FMT) == 48, f'Unexpected E7AT v5 size: {struct.calcsize(E7AT_V5_FMT)}'
+assert struct.calcsize(E7AT_V51_FMT) == 48, f'Unexpected E7AT v5.1 size: {struct.calcsize(E7AT_V51_FMT)}'
+assert struct.calcsize(E7AT_V52_FMT) == 48, f'Unexpected E7AT v5.2 size: {struct.calcsize(E7AT_V52_FMT)}'
+assert struct.calcsize(E7AT_V53_FMT) == 48, f'Unexpected E7AT v5.3 size: {struct.calcsize(E7AT_V53_FMT)}'
 
 # Exact 80-entry AF channel descriptor table from Z8 C 3.11 (eg2070_0311b0.bi @ +0x4CF3708)
 AF_CHANNEL_NAMES = {
@@ -132,6 +138,66 @@ S1_REASON_NAMES = {
     4: 'FALLBACK_EYE_MED_SNR',
     5: 'FALLBACK_EYE_INVALID',
     6: 'BYP_NO_TAP0',
+}
+
+S1_V51_REASON_NAMES = {
+    0: 'S1_ACTIVE_EYE_CELL',
+    1: 'BYP_SD_INACTIVE',
+    2: 'BYP_NO_IPU_BOX',
+    3: 'BYP_LARGE_BODY_BOX',
+    4: 'FALLBACK_EYE_MED_SNR',
+    5: 'FALLBACK_EYE_INVALID',
+    6: 'BYP_NO_TAP0',
+}
+
+TWIN_MODE_NAMES = {
+    0: 'SINGLE_OR_WIDE',
+    1: 'TWIN_KEPT_EYE',
+    2: 'TWIN_MAX_PICKED_TWIN',
+    3: 'TWIN_RESCUED_LOW_SNR',
+}
+
+S1_V52_REASON_NAMES = {
+    0: 'S1_ACTIVE_BOX_TIER1_ST0',
+    1: 'BYP_SD_INACTIVE',
+    2: 'BYP_NO_IPU_BOX',
+    3: 'BYP_LARGE_BODY_BOX',
+    4: 'FALLBACK_ZERO_ST0_LOW_SNR',
+    5: 'FALLBACK_ZERO_ST0_INVALID',
+    6: 'BYP_NO_TAP0',
+    7: 'S1_ACTIVE_TIER2_GAP_RESCUED',
+}
+
+S1_V53_REASON_NAMES = {
+    0: 'S1_ACTIVE_BOX_TIER1_ST01',
+    1: 'BYP_SD_INACTIVE',
+    2: 'BYP_NO_IPU_BOX',
+    3: 'BYP_LARGE_BODY_BOX',
+    4: 'FALLBACK_ZERO_ST01_LOW_SNR',
+    5: 'FALLBACK_ZERO_ST01_INVALID',
+    6: 'BYP_NO_TAP0',
+    7: 'S1_ACTIVE_TIER2_GAP_RESCUED',
+}
+
+COL_SPAN_TIER_NAMES = {
+    0: 'LE2_COLS',
+    1: 'C3_4_MIN',
+    2: 'C5_PAIR_CLU',
+    3: 'GE6_P33_CLU',
+}
+
+SPREAD_TIER_NAMES = {
+    0: 'SINGLE_OR_NONE',
+    1: 'COHERENT_LE16',
+    2: 'CONTOUR_17_48',
+    3: 'BIMODAL_GT48',
+}
+
+ORIENT_140_NAMES = {
+    0: 'HORIZ_0',
+    1: 'VERT_90',
+    2: 'VERT_270',
+    3: 'HORIZ_180',
 }
 
 # Nikon Z8 AFInfo2 v0400 AFAreaMode codes (verified against ExifTool Nikon.pm & Z8 captures)
@@ -475,6 +541,55 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
         'dilate_gate_active': '',
         'pre_smooth_mode': '',
         'f_lt_2d4': '',
+        'd_cell_twin': '',
+        't_cell_twin': '',
+        'st_cell_twin': '',
+        'twin_mode': '',
+        'twin_mode_name': '',
+        'is_fine2x': '',
+        'eye_col_a_lsb': '',
+        'twin_dir_pos': '',
+        'eye_col_b_fine': '',
+        'twin_col_b_fine': '',
+        'd_s1_single': '',
+        'd_s1_twin': '',
+        'd_s1_gsafe': '',
+        'd_s1_smooth': '',
+        't_s1_single': '',
+        't_s1_twin': '',
+        't_s1_twin_gsafe': '',
+        't_s1_sim_smooth': '',
+        'gsafe_hold_cnt': '',
+        'gsafe_held': '',
+        'gsafe_anc_ok': '',
+        'd_box_near_st0': '',
+        'd_box_p25_st0': '',
+        'd_box_med_st0': '',
+        'd_v52_adaptive': '',
+        't_box_near_st0': '',
+        't_box_p25_st0': '',
+        't_box_med_st0': '',
+        't_v52_adaptive': '',
+        'k_st0': '',
+        'spread_tier': '',
+        'spread_tier_name': '',
+        'orient_140': '',
+        'orient_140_name': '',
+        'win_outside_box': '',
+        'ipu_fresh': '',
+        'ipu_frame_mod4': '',
+        'd_v53_nikon_clu': '',
+        'd_v53_core_med': '',
+        'd_v53_bimodal_guard': '',
+        'd_v53_adaptive': '',
+        't_v53_nikon_clu': '',
+        't_v53_core_med': '',
+        't_v53_bimodal_guard': '',
+        't_v53_adaptive': '',
+        'k_valid_st01': '',
+        'col_span_tier': '',
+        'col_span_tier_name': '',
+        'clu_rejected_near1': '',
         'box_tenengrad': '',
     }
 
@@ -1060,6 +1175,587 @@ def parse_photo(path: Path, compute_sharpness: bool = False) -> dict:
                             dilate_gate_active=(dilate_act if (has_solv and subbox_src != 0) else ''),
                             pre_smooth_mode=(pre_mode if has_solv else ''),
                         )
+                    elif magic == E7AT_MAGIC and (ver & 0x7F) == 6:
+                        (
+                            _, _, slot_mount,
+                            photo_seq, solver_seq,
+                            hw_enc, h0_solver,
+                            d_traw, d_tavg, d_tdrv,
+                            d_ceye, d_cwin, d_ctwin,
+                            d_s1_twin_v, d_s1_gsafe_v, d_s1_smooth_v,
+                            conf_gate, grid_eye_info, grid_win_act, grid_seed_flg,
+                            win_cap_b, v51_gsafe_b, sel_ch, db_flags, op_focus_b, pkt_seq,
+                        ) = struct.unpack_from(E7AT_V51_FMT, af, 12)
+                        slot = slot_mount & 0x07
+                        drv_slot = (slot_mount >> 3) & 0x03
+                        mount = (slot_mount >> 5) & 0x07
+
+                        db_sub = db_flags & 0x0F
+                        drv_dec = (db_flags >> 4) & 0x07
+                        pred_lck = (db_flags >> 7) & 1
+
+                        drv_op = op_focus_b & 0x0F
+                        focus_st = (op_focus_b >> 4) & 0x03
+                        hold_bit = (op_focus_b >> 6) & 1
+                        dedup_last = (op_focus_b >> 7) & 1
+
+                        eye_c = grid_eye_info & 0x1F
+                        eye_r = (grid_eye_info >> 5) & 0x1F
+                        pre_mode = (grid_eye_info >> 10) & 0x07
+                        f_lt_2d4 = (grid_eye_info >> 13) & 1
+                        dedup_m4 = (grid_eye_info >> 14) & 0x03
+
+                        act_win_c = grid_win_act & 0x1F
+                        act_win_r = (grid_win_act >> 5) & 0x1F
+                        sp_sel = (grid_win_act >> 10) & 0x07
+                        c_path = (grid_win_act >> 13) & 0x07
+
+                        seed_c = grid_seed_flg & 0x1F
+                        seed_r = (grid_seed_flg >> 5) & 0x1F
+                        p_mode = (grid_seed_flg >> 10) & 0x0F
+                        b_latch = (grid_seed_flg >> 14) & 1
+                        st_idx = (grid_seed_flg >> 15) & 1
+
+                        st_eye = conf_gate & 0x03
+                        st_win = (conf_gate >> 2) & 0x03
+                        st_twin = (conf_gate >> 4) & 0x03
+                        twin_mode = (conf_gate >> 6) & 0x03
+                        strip_ov = (conf_gate >> 8) & 1
+                        lt_0xc0 = (conf_gate >> 9) & 1
+                        subbox_src = (conf_gate >> 10) & 0x03
+                        s1_rsn = (conf_gate >> 12) & 0x07
+                        dilate_act = (conf_gate >> 15) & 1
+
+                        win_cap_val = win_cap_b & 0x7F
+                        jmp_byp = (win_cap_b >> 7) & 1
+
+                        gs_hold_cnt = v51_gsafe_b & 0x0F
+                        is_fine2x = (v51_gsafe_b >> 4) & 1
+                        eye_lsb = (v51_gsafe_b >> 5) & 1
+                        twin_dir = (v51_gsafe_b >> 6) & 1
+                        gs_anc_ok = (v51_gsafe_b >> 7) & 1
+
+                        has_solv = (solver_seq > 0)
+                        valid_traw = has_solv and (d_traw != 0x7FFF)
+                        valid_tavg = has_solv and (d_tavg != 0x7FFF)
+                        valid_drv = has_solv and (d_tdrv != 0x7FFF)
+                        t_raw = (h0_solver + d_traw) if valid_traw else ''
+                        t_avg = (h0_solver + d_tavg) if valid_tavg else ''
+                        drv_target = (h0_solver + d_tdrv) if valid_drv else ''
+                        is_hold = (not valid_drv) or (drv_dec == 7) or (drv_op == 10) or (db_sub in (0, 7, 15))
+                        clean_target = '' if is_hold else drv_target
+                        clean_step = 0 if is_hold else d_tdrv
+
+                        valid_ceye = has_solv and (d_ceye != 0x7FFF)
+                        valid_cwin = has_solv and (d_cwin != 0x7FFF)
+                        valid_ctwin = has_solv and (d_ctwin != 0x7FFF)
+                        t_ceye = (h0_solver + d_ceye) if valid_ceye else ''
+                        t_cwin = (h0_solver + d_cwin) if valid_cwin else ''
+                        t_ctwin = (h0_solver + d_ctwin) if valid_ctwin else ''
+
+                        # Slot 1 is losslessly determined by (s1_rsn == 0 ? d_ceye : d_traw)
+                        if has_solv:
+                            if s1_rsn == 0 and valid_ceye:
+                                d_s1_single_v = d_ceye
+                            elif valid_traw:
+                                d_s1_single_v = d_traw
+                            else:
+                                d_s1_single_v = 0x7FFF
+                        else:
+                            d_s1_single_v = 0x7FFF
+
+                        valid_s1_single = has_solv and (d_s1_single_v != 0x7FFF)
+                        valid_s1_twin = has_solv and (d_s1_twin_v != 0x7FFF)
+                        valid_s1_gsafe = has_solv and (d_s1_gsafe_v != 0x7FFF)
+                        valid_s1_smooth = has_solv and (d_s1_smooth_v != 0x7FFF)
+
+                        t_s1_single_val = (h0_solver + d_s1_single_v) if valid_s1_single else ''
+                        t_s1_twin_val = (h0_solver + d_s1_twin_v) if valid_s1_twin else ''
+                        t_s1_gsafe_val = (h0_solver + d_s1_gsafe_v) if valid_s1_gsafe else ''
+                        t_s1_smooth_val = (h0_solver + d_s1_smooth_v) if valid_s1_smooth else ''
+
+                        valid_act_seed = has_solv and (act_win_c != 31) and (act_win_r != 31) and (seed_c != 31) and (seed_r != 31)
+                        grid_over = (1 if (act_win_c != seed_c or act_win_r != seed_r) else 0) if valid_act_seed else ''
+                        valid_eye_win = has_solv and (eye_c != 31) and (eye_r != 31) and (act_win_c != 31) and (act_win_r != 31)
+                        eye_over = (1 if (eye_c != act_win_c or eye_r != act_win_r) else 0) if valid_eye_win else ''
+                        d_row_ew = (act_win_r - eye_r) if valid_eye_win else ''
+                        d_steps_ew = (d_cwin - d_ceye) if (valid_eye_win and valid_ceye and valid_cwin) else ''
+
+                        if has_solv and eye_c != 31:
+                            eye_b_fine = round(float(eye_c) + (0.5 * eye_lsb if is_fine2x else 0.0), 1)
+                            if is_fine2x:
+                                twin_b_fine = round(max(0.0, min(28.0, eye_b_fine + (0.5 if twin_dir else -0.5))), 1)
+                            else:
+                                twin_b_fine = ''
+                        else:
+                            eye_b_fine = ''
+                            twin_b_fine = ''
+
+                        row.update(
+                            has_e7at=6,
+                            e7at_ver=f'0x{ver:02X}',
+                            ring_slot=slot,
+                            mount=MOUNT_NAMES.get(mount, f'0x{mount:X}'),
+                            af_seq=photo_seq,
+                            solver_seq=solver_seq,
+                            lens_pkt_seq=pkt_seq,
+                            hw_lens_enc=hw_enc,
+                            drive_ring_slot=drv_slot,
+                            lens_pos_at_drive=h0_solver,
+                            travel_since_drive=(hw_enc - h0_solver) if h0_solver != 0 else 0,
+                            h0_at_solver=h0_solver,
+                            t_raw_spatial=t_raw,
+                            t_avg_temporal=t_avg,
+                            raw_drive_target_pos=drv_target,
+                            drive_target_pos=clean_target,
+                            servo_cmd_step=clean_step,
+                            spatial_pull_steps=(d_traw if valid_traw else ''),
+                            temporal_shift_steps=((d_tavg - d_traw) if (valid_traw and valid_tavg) else ''),
+                            f_lt_2d4=(f_lt_2d4 if has_solv else ''),
+                            drive_opcode=drv_op,
+                            drive_opcode_name=DRIVE_OPCODES.get(drv_op, f'OP_0x{drv_op:02X}'),
+                            lock_flag=(1 if focus_st == 2 else 0),
+                            af_focus_status=focus_st,
+                            af_focus_status_name=PHOTO_FOCUS_STATUS.get(focus_st, f'ST_{focus_st}'),
+                            lock_hold_bit=hold_bit,
+                            locked_channel=sel_ch,
+                            channel_name=AF_CHANNEL_NAMES.get(sel_ch, f'CH_{sel_ch}'),
+                            deadband_substate=db_sub,
+                            deadband_substate_name=DEADBAND_SUBSTATES.get(db_sub, f'DB_{db_sub}'),
+                            drive_decision_mode=drv_dec,
+                            pred_mode=pred_lck,
+                            win_cap=(win_cap_val if valid_traw else ''),
+                            jump_bypass=(jmp_byp if valid_traw else ''),
+                            tap1_state_idx=(st_idx if valid_traw else ''),
+                            box_col=('' if act_win_c == 31 else act_win_c),
+                            box_row=('' if act_win_r == 31 else act_win_r),
+                            win_col=('' if seed_c == 31 else seed_c),
+                            win_row=('' if seed_r == 31 else seed_r),
+                            actual_win_col=('' if act_win_c == 31 else act_win_c),
+                            actual_win_row=('' if act_win_r == 31 else act_win_r),
+                            area_seed_col=('' if seed_c == 31 else seed_c),
+                            area_seed_row=('' if seed_r == 31 else seed_r),
+                            eye_col=('' if eye_c == 31 else eye_c),
+                            eye_row=('' if eye_r == 31 else eye_r),
+                            eye_vs_win_overridden=eye_over,
+                            win_minus_eye_row=d_row_ew,
+                            grid_cell_overridden=grid_over,
+                            spatial_sel_branch=('' if sp_sel == 7 else sp_sel),
+                            spatial_sel_name=SPATIAL_BRANCH_NAMES.get(sp_sel, f'BR_{sp_sel}'),
+                            bird_latch_bit=(b_latch if has_solv else ''),
+                            cand_path=(c_path if has_solv else ''),
+                            cand_path_name=(CAND_PATH_NAMES.get(c_path, f'PATH_{c_path}') if has_solv else ''),
+                            post_mode=(p_mode if has_solv else ''),
+                            dedup_hit_last=dedup_last,
+                            dedup_cnt_mod4=dedup_m4,
+                            d_cell_eye=(d_ceye if valid_ceye else ''),
+                            d_cell_win=(d_cwin if valid_cwin else ''),
+                            d_cell_twin=(d_ctwin if valid_ctwin else ''),
+                            t_cell_eye=t_ceye,
+                            t_cell_win=t_cwin,
+                            t_cell_twin=t_ctwin,
+                            st_cell_eye=(st_eye if has_solv else ''),
+                            st_cell_win=(st_win if has_solv else ''),
+                            st_cell_twin=(st_twin if has_solv else ''),
+                            twin_mode=(twin_mode if has_solv else ''),
+                            twin_mode_name=(TWIN_MODE_NAMES.get(twin_mode, f'TM_{twin_mode}') if has_solv else ''),
+                            is_fine2x=(is_fine2x if has_solv else ''),
+                            eye_col_a_lsb=(eye_lsb if (has_solv and eye_c != 31) else ''),
+                            twin_dir_pos=(twin_dir if (has_solv and is_fine2x and eye_c != 31) else ''),
+                            eye_col_b_fine=eye_b_fine,
+                            twin_col_b_fine=twin_b_fine,
+                            win_minus_eye_steps=d_steps_ew,
+                            t_shadow_s1=t_s1_single_val,
+                            shadow_s1_delta_steps=(d_s1_single_v if valid_s1_single else ''),
+                            d_s1_single=(d_s1_single_v if valid_s1_single else ''),
+                            d_s1_twin=(d_s1_twin_v if valid_s1_twin else ''),
+                            d_s1_gsafe=(d_s1_gsafe_v if valid_s1_gsafe else ''),
+                            d_s1_smooth=(d_s1_smooth_v if valid_s1_smooth else ''),
+                            t_s1_single=t_s1_single_val,
+                            t_s1_twin=t_s1_twin_val,
+                            t_s1_twin_gsafe=t_s1_gsafe_val,
+                            t_s1_sim_smooth=t_s1_smooth_val,
+                            gsafe_hold_cnt=(gs_hold_cnt if has_solv else ''),
+                            gsafe_held=((1 if gs_hold_cnt > 0 else 0) if has_solv else ''),
+                            gsafe_anc_ok=(gs_anc_ok if has_solv else ''),
+                            s1_reason=(s1_rsn if has_solv else ''),
+                            s1_reason_name=(S1_V51_REASON_NAMES.get(s1_rsn, f'S1_{s1_rsn}') if has_solv else ''),
+                            ipu_subbox_src=(subbox_src if has_solv else ''),
+                            ipu_subbox_src_name=(IPU_SUBBOX_NAMES.get(subbox_src, f'SRC_{subbox_src}') if has_solv else ''),
+                            eye_lt_0xc0=(lt_0xc0 if (has_solv and subbox_src == 1) else ''),
+                            eye_strip_overlap=(strip_ov if (has_solv and subbox_src != 0) else ''),
+                            dilate_gate_active=(dilate_act if (has_solv and subbox_src != 0) else ''),
+                            pre_smooth_mode=(pre_mode if has_solv else ''),
+                        )
+                    elif magic == E7AT_MAGIC and (ver & 0x7F) == 7:
+                        (
+                            _, _, slot_mount,
+                            photo_seq, solver_seq,
+                            hw_enc, h0_solver,
+                            d_traw, d_tavg, d_tdrv,
+                            d_ceye, d_cwin,
+                            d_box_near, d_box_p25, d_box_med, d_v52_adapt,
+                            conf_gate, grid_eye_info, grid_win_act, grid_seed_flg,
+                            win_cap_b, v52_box_b, sel_ch, db_flags, op_focus_b, pkt_seq,
+                        ) = struct.unpack_from(E7AT_V52_FMT, af, 12)
+                        slot = slot_mount & 0x07
+                        drv_slot = (slot_mount >> 3) & 0x03
+                        mount = (slot_mount >> 5) & 0x07
+
+                        db_sub = db_flags & 0x0F
+                        drv_dec = (db_flags >> 4) & 0x07
+                        pred_lck = (db_flags >> 7) & 1
+
+                        drv_op = op_focus_b & 0x0F
+                        focus_st = (op_focus_b >> 4) & 0x03
+                        hold_bit = (op_focus_b >> 6) & 1
+                        dedup_last = (op_focus_b >> 7) & 1
+
+                        eye_c = grid_eye_info & 0x1F
+                        eye_r = (grid_eye_info >> 5) & 0x1F
+                        pre_mode = (grid_eye_info >> 10) & 0x07
+                        f_lt_2d4 = (grid_eye_info >> 13) & 1
+                        dedup_m4 = (grid_eye_info >> 14) & 0x03
+
+                        act_win_c = grid_win_act & 0x1F
+                        act_win_r = (grid_win_act >> 5) & 0x1F
+                        sp_sel = (grid_win_act >> 10) & 0x07
+                        c_path = (grid_win_act >> 13) & 0x07
+
+                        seed_c = grid_seed_flg & 0x1F
+                        seed_r = (grid_seed_flg >> 5) & 0x1F
+                        p_mode = (grid_seed_flg >> 10) & 0x0F
+                        b_latch = (grid_seed_flg >> 14) & 1
+                        st_idx = (grid_seed_flg >> 15) & 1
+
+                        st_eye = conf_gate & 0x03
+                        st_win = (conf_gate >> 2) & 0x03
+                        orient_140 = (conf_gate >> 4) & 0x03
+                        spread_tier = (conf_gate >> 6) & 0x03
+                        strip_ov = (conf_gate >> 8) & 1
+                        lt_0xc0 = (conf_gate >> 9) & 1
+                        subbox_src = (conf_gate >> 10) & 0x03
+                        s1_rsn = (conf_gate >> 12) & 0x07
+                        win_out_box = (conf_gate >> 15) & 1
+
+                        win_cap_val = win_cap_b & 0x7F
+                        jmp_byp = (win_cap_b >> 7) & 1
+
+                        k_st0 = v52_box_b & 0x0F
+                        is_fine2x = (v52_box_b >> 4) & 1
+                        ipu_fresh = (v52_box_b >> 5) & 1
+                        ipu_f_mod4 = (v52_box_b >> 6) & 0x03
+
+                        has_solv = (solver_seq > 0)
+                        valid_traw = has_solv and (d_traw != 0x7FFF)
+                        valid_tavg = has_solv and (d_tavg != 0x7FFF)
+                        valid_drv = has_solv and (d_tdrv != 0x7FFF)
+                        t_raw = (h0_solver + d_traw) if valid_traw else ''
+                        t_avg = (h0_solver + d_tavg) if valid_tavg else ''
+                        drv_target = (h0_solver + d_tdrv) if valid_drv else ''
+                        is_hold = (not valid_drv) or (drv_dec == 7) or (drv_op == 10) or (db_sub in (0, 7, 15))
+                        clean_target = '' if is_hold else drv_target
+                        clean_step = 0 if is_hold else d_tdrv
+
+                        valid_ceye = has_solv and (d_ceye != 0x7FFF)
+                        valid_cwin = has_solv and (d_cwin != 0x7FFF)
+                        valid_near = has_solv and (d_box_near != 0x7FFF)
+                        valid_p25 = has_solv and (d_box_p25 != 0x7FFF)
+                        valid_med = has_solv and (d_box_med != 0x7FFF)
+                        valid_adapt = has_solv and (d_v52_adapt != 0x7FFF)
+
+                        t_ceye = (h0_solver + d_ceye) if valid_ceye else ''
+                        t_cwin = (h0_solver + d_cwin) if valid_cwin else ''
+                        t_near = (h0_solver + d_box_near) if valid_near else ''
+                        t_p25 = (h0_solver + d_box_p25) if valid_p25 else ''
+                        t_med = (h0_solver + d_box_med) if valid_med else ''
+                        t_adapt = (h0_solver + d_v52_adapt) if valid_adapt else ''
+
+                        valid_act_seed = has_solv and (act_win_c != 31) and (act_win_r != 31) and (seed_c != 31) and (seed_r != 31)
+                        grid_over = (1 if (act_win_c != seed_c or act_win_r != seed_r) else 0) if valid_act_seed else ''
+                        valid_eye_win = has_solv and (eye_c != 31) and (eye_r != 31) and (act_win_c != 31) and (act_win_r != 31)
+                        eye_over = (1 if (eye_c != act_win_c or eye_r != act_win_r) else 0) if valid_eye_win else ''
+                        d_row_ew = (act_win_r - eye_r) if valid_eye_win else ''
+                        d_steps_ew = (d_cwin - d_ceye) if (valid_eye_win and valid_ceye and valid_cwin) else ''
+                        dilate_act = 1 if (orient_140 in (1, 2) and subbox_src in (1, 2)) else 0
+
+                        row.update(
+                            has_e7at=7,
+                            e7at_ver=f'0x{ver:02X}',
+                            ring_slot=slot,
+                            mount=MOUNT_NAMES.get(mount, f'0x{mount:X}'),
+                            af_seq=photo_seq,
+                            solver_seq=solver_seq,
+                            lens_pkt_seq=pkt_seq,
+                            hw_lens_enc=hw_enc,
+                            drive_ring_slot=drv_slot,
+                            lens_pos_at_drive=h0_solver,
+                            travel_since_drive=(hw_enc - h0_solver) if h0_solver != 0 else 0,
+                            h0_at_solver=h0_solver,
+                            t_raw_spatial=t_raw,
+                            t_avg_temporal=t_avg,
+                            raw_drive_target_pos=drv_target,
+                            drive_target_pos=clean_target,
+                            servo_cmd_step=clean_step,
+                            spatial_pull_steps=(d_traw if valid_traw else ''),
+                            temporal_shift_steps=((d_tavg - d_traw) if (valid_traw and valid_tavg) else ''),
+                            f_lt_2d4=(f_lt_2d4 if has_solv else ''),
+                            drive_opcode=drv_op,
+                            drive_opcode_name=DRIVE_OPCODES.get(drv_op, f'OP_0x{drv_op:02X}'),
+                            lock_flag=(1 if focus_st == 2 else 0),
+                            af_focus_status=focus_st,
+                            af_focus_status_name=PHOTO_FOCUS_STATUS.get(focus_st, f'ST_{focus_st}'),
+                            lock_hold_bit=hold_bit,
+                            locked_channel=sel_ch,
+                            channel_name=AF_CHANNEL_NAMES.get(sel_ch, f'CH_{sel_ch}'),
+                            deadband_substate=db_sub,
+                            deadband_substate_name=DEADBAND_SUBSTATES.get(db_sub, f'DB_{db_sub}'),
+                            drive_decision_mode=drv_dec,
+                            pred_mode=pred_lck,
+                            win_cap=(win_cap_val if valid_traw else ''),
+                            jump_bypass=(jmp_byp if valid_traw else ''),
+                            tap1_state_idx=(st_idx if valid_traw else ''),
+                            box_col=('' if act_win_c == 31 else act_win_c),
+                            box_row=('' if act_win_r == 31 else act_win_r),
+                            win_col=('' if seed_c == 31 else seed_c),
+                            win_row=('' if seed_r == 31 else seed_r),
+                            actual_win_col=('' if act_win_c == 31 else act_win_c),
+                            actual_win_row=('' if act_win_r == 31 else act_win_r),
+                            area_seed_col=('' if seed_c == 31 else seed_c),
+                            area_seed_row=('' if seed_r == 31 else seed_r),
+                            eye_col=('' if eye_c == 31 else eye_c),
+                            eye_row=('' if eye_r == 31 else eye_r),
+                            eye_vs_win_overridden=eye_over,
+                            win_minus_eye_row=d_row_ew,
+                            grid_cell_overridden=grid_over,
+                            spatial_sel_branch=('' if sp_sel == 7 else sp_sel),
+                            spatial_sel_name=SPATIAL_BRANCH_NAMES.get(sp_sel, f'BR_{sp_sel}'),
+                            bird_latch_bit=(b_latch if has_solv else ''),
+                            cand_path=(c_path if has_solv else ''),
+                            cand_path_name=(CAND_PATH_NAMES.get(c_path, f'PATH_{c_path}') if has_solv else ''),
+                            post_mode=(p_mode if has_solv else ''),
+                            dedup_hit_last=dedup_last,
+                            dedup_cnt_mod4=dedup_m4,
+                            d_cell_eye=(d_ceye if valid_ceye else ''),
+                            d_cell_win=(d_cwin if valid_cwin else ''),
+                            t_cell_eye=t_ceye,
+                            t_cell_win=t_cwin,
+                            st_cell_eye=(st_eye if has_solv else ''),
+                            st_cell_win=(st_win if has_solv else ''),
+                            is_fine2x=(is_fine2x if has_solv else ''),
+                            win_minus_eye_steps=d_steps_ew,
+                            t_shadow_s1=t_adapt,
+                            shadow_s1_delta_steps=(d_v52_adapt if valid_adapt else ''),
+                            d_box_near_st0=(d_box_near if valid_near else ''),
+                            d_box_p25_st0=(d_box_p25 if valid_p25 else ''),
+                            d_box_med_st0=(d_box_med if valid_med else ''),
+                            d_v52_adaptive=(d_v52_adapt if valid_adapt else ''),
+                            t_box_near_st0=t_near,
+                            t_box_p25_st0=t_p25,
+                            t_box_med_st0=t_med,
+                            t_v52_adaptive=t_adapt,
+                            k_st0=(k_st0 if has_solv else ''),
+                            spread_tier=(spread_tier if has_solv else ''),
+                            spread_tier_name=(SPREAD_TIER_NAMES.get(spread_tier, f'SP_{spread_tier}') if has_solv else ''),
+                            orient_140=(orient_140 if has_solv else ''),
+                            orient_140_name=(ORIENT_140_NAMES.get(orient_140, f'OR_{orient_140}') if has_solv else ''),
+                            win_outside_box=(win_out_box if (has_solv and subbox_src in (1, 2)) else ''),
+                            ipu_fresh=(ipu_fresh if has_solv else ''),
+                            ipu_frame_mod4=(ipu_f_mod4 if has_solv else ''),
+                            s1_reason=(s1_rsn if has_solv else ''),
+                            s1_reason_name=(S1_V52_REASON_NAMES.get(s1_rsn, f'S1_{s1_rsn}') if has_solv else ''),
+                            ipu_subbox_src=(subbox_src if has_solv else ''),
+                            ipu_subbox_src_name=(IPU_SUBBOX_NAMES.get(subbox_src, f'SRC_{subbox_src}') if has_solv else ''),
+                            eye_lt_0xc0=(lt_0xc0 if (has_solv and subbox_src == 1) else ''),
+                            eye_strip_overlap=(strip_ov if (has_solv and subbox_src != 0) else ''),
+                            dilate_gate_active=(dilate_act if (has_solv and subbox_src != 0) else ''),
+                            pre_smooth_mode=(pre_mode if has_solv else ''),
+                        )
+                    elif magic == E7AT_MAGIC and (ver & 0x7F) == 8:
+                        (
+                            _, _, slot_mount,
+                            photo_seq, solver_seq,
+                            hw_enc, h0_solver,
+                            d_traw, d_tavg, d_tdrv,
+                            d_ceye, d_cwin,
+                            d_v53_clu, d_v53_med, d_v53_bim, d_v53_adapt,
+                            conf_gate, grid_eye_info, grid_win_act, grid_seed_flg,
+                            win_cap_b, v53_box_b, sel_ch, db_flags, op_focus_b, pkt_seq,
+                        ) = struct.unpack_from(E7AT_V53_FMT, af, 12)
+                        slot = slot_mount & 0x07
+                        drv_slot = (slot_mount >> 3) & 0x03
+                        mount = (slot_mount >> 5) & 0x07
+
+                        db_sub = db_flags & 0x0F
+                        drv_dec = (db_flags >> 4) & 0x07
+                        pred_lck = (db_flags >> 7) & 1
+
+                        drv_op = op_focus_b & 0x0F
+                        focus_st = (op_focus_b >> 4) & 0x03
+                        hold_bit = (op_focus_b >> 6) & 1
+                        dedup_last = (op_focus_b >> 7) & 1
+
+                        eye_c = grid_eye_info & 0x1F
+                        eye_r = (grid_eye_info >> 5) & 0x1F
+                        pre_mode = (grid_eye_info >> 10) & 0x07
+                        f_lt_2d4 = (grid_eye_info >> 13) & 1
+                        dedup_m4 = (grid_eye_info >> 14) & 0x03
+
+                        act_win_c = grid_win_act & 0x1F
+                        act_win_r = (grid_win_act >> 5) & 0x1F
+                        sp_sel = (grid_win_act >> 10) & 0x07
+                        c_path = (grid_win_act >> 13) & 0x07
+
+                        seed_c = grid_seed_flg & 0x1F
+                        seed_r = (grid_seed_flg >> 5) & 0x1F
+                        p_mode = (grid_seed_flg >> 10) & 0x0F
+                        b_latch = (grid_seed_flg >> 14) & 1
+                        st_idx = (grid_seed_flg >> 15) & 1
+
+                        st_eye = conf_gate & 0x03
+                        st_win = (conf_gate >> 2) & 0x03
+                        orient_140 = (conf_gate >> 4) & 0x03
+                        spread_tier = (conf_gate >> 6) & 0x03
+                        strip_ov = (conf_gate >> 8) & 1
+                        lt_0xc0 = (conf_gate >> 9) & 1
+                        subbox_src = (conf_gate >> 10) & 0x03
+                        s1_rsn = (conf_gate >> 12) & 0x07
+                        win_out_box = (conf_gate >> 15) & 1
+
+                        win_cap_val = win_cap_b & 0x7F
+                        jmp_byp = (win_cap_b >> 7) & 1
+
+                        k_valid_st01 = v53_box_b & 0x0F
+                        is_fine2x = (v53_box_b >> 4) & 1
+                        col_span_tier = (v53_box_b >> 5) & 0x03
+                        clu_rej_near1 = (v53_box_b >> 7) & 1
+
+                        has_solv = (solver_seq > 0)
+                        valid_traw = has_solv and (d_traw != 0x7FFF)
+                        valid_tavg = has_solv and (d_tavg != 0x7FFF)
+                        valid_drv = has_solv and (d_tdrv != 0x7FFF)
+                        t_raw = (h0_solver + d_traw) if valid_traw else ''
+                        t_avg = (h0_solver + d_tavg) if valid_tavg else ''
+                        drv_target = (h0_solver + d_tdrv) if valid_drv else ''
+                        is_hold = (not valid_drv) or (drv_dec == 7) or (drv_op == 10) or (db_sub in (0, 7, 15))
+                        clean_target = '' if is_hold else drv_target
+                        clean_step = 0 if is_hold else d_tdrv
+
+                        valid_ceye = has_solv and (d_ceye != 0x7FFF)
+                        valid_cwin = has_solv and (d_cwin != 0x7FFF)
+                        valid_clu = has_solv and (d_v53_clu != 0x7FFF)
+                        valid_med = has_solv and (d_v53_med != 0x7FFF)
+                        valid_bim = has_solv and (d_v53_bim != 0x7FFF)
+                        valid_adapt = has_solv and (d_v53_adapt != 0x7FFF)
+
+                        t_ceye = (h0_solver + d_ceye) if valid_ceye else ''
+                        t_cwin = (h0_solver + d_cwin) if valid_cwin else ''
+                        t_clu = (h0_solver + d_v53_clu) if valid_clu else ''
+                        t_med = (h0_solver + d_v53_med) if valid_med else ''
+                        t_bim = (h0_solver + d_v53_bim) if valid_bim else ''
+                        t_adapt = (h0_solver + d_v53_adapt) if valid_adapt else ''
+
+                        valid_act_seed = has_solv and (act_win_c != 31) and (act_win_r != 31) and (seed_c != 31) and (seed_r != 31)
+                        grid_over = (1 if (act_win_c != seed_c or act_win_r != seed_r) else 0) if valid_act_seed else ''
+                        valid_eye_win = has_solv and (eye_c != 31) and (eye_r != 31) and (act_win_c != 31) and (act_win_r != 31)
+                        eye_over = (1 if (eye_c != act_win_c or eye_r != act_win_r) else 0) if valid_eye_win else ''
+                        d_row_ew = (act_win_r - eye_r) if valid_eye_win else ''
+                        d_steps_ew = (d_cwin - d_ceye) if (valid_eye_win and valid_ceye and valid_cwin) else ''
+                        dilate_act = 1 if (orient_140 in (1, 2) and subbox_src in (1, 2)) else 0
+
+                        row.update(
+                            has_e7at=8,
+                            e7at_ver=f'0x{ver:02X}',
+                            ring_slot=slot,
+                            mount=MOUNT_NAMES.get(mount, f'0x{mount:X}'),
+                            af_seq=photo_seq,
+                            solver_seq=solver_seq,
+                            lens_pkt_seq=pkt_seq,
+                            hw_lens_enc=hw_enc,
+                            drive_ring_slot=drv_slot,
+                            lens_pos_at_drive=h0_solver,
+                            travel_since_drive=(hw_enc - h0_solver) if h0_solver != 0 else 0,
+                            h0_at_solver=h0_solver,
+                            t_raw_spatial=t_raw,
+                            t_avg_temporal=t_avg,
+                            raw_drive_target_pos=drv_target,
+                            drive_target_pos=clean_target,
+                            servo_cmd_step=clean_step,
+                            spatial_pull_steps=(d_traw if valid_traw else ''),
+                            temporal_shift_steps=((d_tavg - d_traw) if (valid_traw and valid_tavg) else ''),
+                            f_lt_2d4=(f_lt_2d4 if has_solv else ''),
+                            drive_opcode=drv_op,
+                            drive_opcode_name=DRIVE_OPCODES.get(drv_op, f'OP_0x{drv_op:02X}'),
+                            lock_flag=(1 if focus_st == 2 else 0),
+                            af_focus_status=focus_st,
+                            af_focus_status_name=PHOTO_FOCUS_STATUS.get(focus_st, f'ST_{focus_st}'),
+                            lock_hold_bit=hold_bit,
+                            locked_channel=sel_ch,
+                            channel_name=AF_CHANNEL_NAMES.get(sel_ch, f'CH_{sel_ch}'),
+                            deadband_substate=db_sub,
+                            deadband_substate_name=DEADBAND_SUBSTATES.get(db_sub, f'DB_{db_sub}'),
+                            drive_decision_mode=drv_dec,
+                            pred_mode=pred_lck,
+                            win_cap=(win_cap_val if valid_traw else ''),
+                            jump_bypass=(jmp_byp if valid_traw else ''),
+                            tap1_state_idx=(st_idx if valid_traw else ''),
+                            box_col=('' if act_win_c == 31 else act_win_c),
+                            box_row=('' if act_win_r == 31 else act_win_r),
+                            win_col=('' if seed_c == 31 else seed_c),
+                            win_row=('' if seed_r == 31 else seed_r),
+                            actual_win_col=('' if act_win_c == 31 else act_win_c),
+                            actual_win_row=('' if act_win_r == 31 else act_win_r),
+                            area_seed_col=('' if seed_c == 31 else seed_c),
+                            area_seed_row=('' if seed_r == 31 else seed_r),
+                            eye_col=('' if eye_c == 31 else eye_c),
+                            eye_row=('' if eye_r == 31 else eye_r),
+                            eye_vs_win_overridden=eye_over,
+                            win_minus_eye_row=d_row_ew,
+                            grid_cell_overridden=grid_over,
+                            spatial_sel_branch=('' if sp_sel == 7 else sp_sel),
+                            spatial_sel_name=SPATIAL_BRANCH_NAMES.get(sp_sel, f'BR_{sp_sel}'),
+                            bird_latch_bit=(b_latch if has_solv else ''),
+                            cand_path=(c_path if has_solv else ''),
+                            cand_path_name=(CAND_PATH_NAMES.get(c_path, f'PATH_{c_path}') if has_solv else ''),
+                            post_mode=(p_mode if has_solv else ''),
+                            dedup_hit_last=dedup_last,
+                            dedup_cnt_mod4=dedup_m4,
+                            d_cell_eye=(d_ceye if valid_ceye else ''),
+                            d_cell_win=(d_cwin if valid_cwin else ''),
+                            t_cell_eye=t_ceye,
+                            t_cell_win=t_cwin,
+                            st_cell_eye=(st_eye if has_solv else ''),
+                            st_cell_win=(st_win if has_solv else ''),
+                            is_fine2x=(is_fine2x if has_solv else ''),
+                            win_minus_eye_steps=d_steps_ew,
+                            t_shadow_s1=t_adapt,
+                            shadow_s1_delta_steps=(d_v53_adapt if valid_adapt else ''),
+                            d_v53_nikon_clu=(d_v53_clu if valid_clu else ''),
+                            d_v53_core_med=(d_v53_med if valid_med else ''),
+                            d_v53_bimodal_guard=(d_v53_bim if valid_bim else ''),
+                            d_v53_adaptive=(d_v53_adapt if valid_adapt else ''),
+                            t_v53_nikon_clu=t_clu,
+                            t_v53_core_med=t_med,
+                            t_v53_bimodal_guard=t_bim,
+                            t_v53_adaptive=t_adapt,
+                            k_valid_st01=(k_valid_st01 if has_solv else ''),
+                            col_span_tier=(col_span_tier if has_solv else ''),
+                            col_span_tier_name=(COL_SPAN_TIER_NAMES.get(col_span_tier, f'CS_{col_span_tier}') if has_solv else ''),
+                            clu_rejected_near1=(clu_rej_near1 if has_solv else ''),
+                            spread_tier=(spread_tier if has_solv else ''),
+                            spread_tier_name=(SPREAD_TIER_NAMES.get(spread_tier, f'SP_{spread_tier}') if has_solv else ''),
+                            orient_140=(orient_140 if has_solv else ''),
+                            orient_140_name=(ORIENT_140_NAMES.get(orient_140, f'OR_{orient_140}') if has_solv else ''),
+                            win_outside_box=(win_out_box if (has_solv and subbox_src in (1, 2)) else ''),
+                            s1_reason=(s1_rsn if has_solv else ''),
+                            s1_reason_name=(S1_V53_REASON_NAMES.get(s1_rsn, f'S1_{s1_rsn}') if has_solv else ''),
+                            ipu_subbox_src=(subbox_src if has_solv else ''),
+                            ipu_subbox_src_name=(IPU_SUBBOX_NAMES.get(subbox_src, f'SRC_{subbox_src}') if has_solv else ''),
+                            eye_lt_0xc0=(lt_0xc0 if (has_solv and subbox_src == 1) else ''),
+                            eye_strip_overlap=(strip_ov if (has_solv and subbox_src != 0) else ''),
+                            dilate_gate_active=(dilate_act if (has_solv and subbox_src != 0) else ''),
+                            pre_smooth_mode=(pre_mode if has_solv else ''),
+                        )
 
         if compute_sharpness and af_box:
             row['box_tenengrad'] = measure_box_tenengrad(path, fp, tiff_base, endian, ifd0, af_box)
@@ -1141,6 +1837,9 @@ def summarize_burst(idx: int, frames: list) -> dict:
         'dedup_hits': '',
         'shadow_s2_holds': '',
         's1_active_frames': '',
+        'twin_override_frames': '',
+        'gsafe_hold_frames': '',
+        't_s1_smooth_p2p': '',
         'eye_lt_0xc0_frames': '',
         'eye_win_override_frames': '',
         'diagnosis': 'NO_TELEMETRY',
@@ -1153,7 +1852,7 @@ def summarize_burst(idx: int, frames: list) -> dict:
     seq_list = [int(f['af_seq']) for f in e7_frames if f['af_seq'] != '']
     lock_list = [int(f['lock_flag']) for f in e7_frames if f['lock_flag'] != '']
 
-    if ver_num in (3, 4, 5):
+    if ver_num in (3, 4, 5, 6, 7, 8):
         pos_list = [int(f['lens_pos_at_drive']) for f in e7_frames if f['lens_pos_at_drive'] != '']
         pos_deadband = 1
         if ver_num == 3:
@@ -1213,8 +1912,8 @@ def summarize_burst(idx: int, frames: list) -> dict:
 
     dom_ch = max(ch_counts.items(), key=lambda kv: kv[1])[0] if ch_counts else ''
     unlock_str = ';'.join(f'{k}:{v}' for k, v in sorted(unlock_counts.items())) or ('NONE' if ver_num < 3 else '')
-    op_str = ';'.join(f'{k}:{v}' for k, v in sorted(op_counts.items())) if ver_num in (3, 4, 5) else ''
-    db_str = ';'.join(f'{k}:{v}' for k, v in sorted(db_counts.items())) if ver_num in (3, 4, 5) else ''
+    op_str = ';'.join(f'{k}:{v}' for k, v in sorted(op_counts.items())) if ver_num in (3, 4, 5, 6, 7, 8) else ''
+    db_str = ';'.join(f'{k}:{v}' for k, v in sorted(db_counts.items())) if ver_num in (3, 4, 5, 6, 7, 8) else ''
 
     hold_list = [int(f['hold_frames']) for f in e7_frames if f['hold_frames'] != '']
     max_hold = max(hold_list) if hold_list else ''
@@ -1229,6 +1928,9 @@ def summarize_burst(idx: int, frames: list) -> dict:
     dedup_hits = ''
     shadow_holds = ''
     s1_act_cnt = ''
+    twin_ov_cnt = ''
+    gsafe_hold_cnt = ''
+    t_s1_sm_p2p = ''
     lt_0xc0_cnt = ''
     eye_ov_cnt = ''
 
@@ -1268,7 +1970,7 @@ def summarize_burst(idx: int, frames: list) -> dict:
         drive_cmd_events = cmd_ev
         dedup_hits = d_hits
         shadow_holds = s_holds
-    elif ver_num == 5:
+    elif ver_num in (5, 6, 7, 8):
         tr_list = [int(f['t_raw_spatial']) for f in e7_frames if f['t_raw_spatial'] != '']
         ta_list = [int(f['t_avg_temporal']) for f in e7_frames if f['t_avg_temporal'] != '']
         ts_list = [int(f['t_shadow_s1']) for f in e7_frames if f['t_shadow_s1'] != '']
@@ -1277,9 +1979,17 @@ def summarize_burst(idx: int, frames: list) -> dict:
         t_shadow_p2p = (max(ts_list) - min(ts_list)) if ts_list else 0
         grid_ov_cnt = sum(1 for f in e7_frames if f['grid_cell_overridden'] == 1)
         eye_ov_cnt = sum(1 for f in e7_frames if f['eye_vs_win_overridden'] == 1)
-        s1_act_cnt = sum(1 for f in e7_frames if f['s1_reason'] == 0)
+        if ver_num in (7, 8):
+            s1_act_cnt = sum(1 for f in e7_frames if f['s1_reason'] in (0, 7))
+        else:
+            s1_act_cnt = sum(1 for f in e7_frames if f['s1_reason'] == 0)
         lt_0xc0_cnt = sum(1 for f in e7_frames if f['eye_lt_0xc0'] == 1)
         jmp_byp_cnt = sum(1 for f in e7_frames if f['jump_bypass'] == 1)
+        if ver_num == 6:
+            sm_list = [int(f['t_s1_sim_smooth']) for f in e7_frames if f['t_s1_sim_smooth'] != '']
+            t_s1_sm_p2p = (max(sm_list) - min(sm_list)) if sm_list else 0
+            twin_ov_cnt = sum(1 for f in e7_frames if f['twin_mode'] in (2, 3))
+            gsafe_hold_cnt = sum(1 for f in e7_frames if f['gsafe_held'] == 1)
         cmd_ev = 0
         d_hits = int(e7_frames[0]['dedup_hit_last'] or 0)
         for i in range(1, len(e7_frames)):
@@ -1292,7 +2002,7 @@ def summarize_burst(idx: int, frames: list) -> dict:
 
     active_rev = max(hw_rev, pos_rev)
     reasons = []
-    if ver_num in (3, 4, 5):
+    if ver_num in (3, 4, 5, 6, 7, 8):
         if not seq_span and len(e7_frames) > 1:
             if '8' in hyb_set:
                 reasons.append('CONTRAST_SCAN_PATH(hyb=8)')
@@ -1364,6 +2074,9 @@ def summarize_burst(idx: int, frames: list) -> dict:
         dedup_hits=dedup_hits,
         shadow_s2_holds=shadow_holds,
         s1_active_frames=s1_act_cnt,
+        twin_override_frames=twin_ov_cnt,
+        gsafe_hold_frames=gsafe_hold_cnt,
+        t_s1_smooth_p2p=t_s1_sm_p2p,
         eye_lt_0xc0_frames=lt_0xc0_cnt,
         eye_win_override_frames=eye_ov_cnt,
         diagnosis=verdict,
@@ -1433,6 +2146,8 @@ def main():
             f" grid_ov={s['grid_override_frames']} jmp={s['jump_bypass_frames']}"
             f" dedup={s['dedup_hits']}"
             + (f" s1_act={s['s1_active_frames']} lt0xC0={s['eye_lt_0xc0_frames']} eye_ov={s['eye_win_override_frames']}"
+               + (f" twin_ov={s['twin_override_frames']} gsafe={s['gsafe_hold_frames']} Tsm_p2p={s['t_s1_smooth_p2p']}"
+                  if s['twin_override_frames'] != '' else '')
                if s['s1_active_frames'] != '' else f" s2_hold={s['shadow_s2_holds']}")
         ) if s['t_raw_p2p'] != '' else ''
         print(
