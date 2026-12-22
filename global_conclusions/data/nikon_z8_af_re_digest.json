@@ -6,32 +6,116 @@
     "eg_base_va": "0x40160000",
     "eg_bytes": 81807711
   },
+  "pointer_checks": {
+    "0x40e2b448": "0xf8286a73",
+    "0x40e1ec78": "0xf8696a6f",
+    "0x40e1ecb8": "0x8b1101ef",
+    "0x40e03bc0": "0xf9004688",
+    "0x40e0368c": "0xf9005660"
+  },
+  "boot_descriptor": {
+    "0xc8": "0x8000",
+    "0xd0": "0x2ad000",
+    "0xd8": "0xa02808000",
+    "0x128": "0x40160000",
+    "0x148": "0x4b13000",
+    "0x150": "0xa02800000"
+  },
+  "jump_tables": {
+    "0xa029ea130": {
+      "eg_offset": "0x4cf5130",
+      "targets": [
+        "0x40dedfc4",
+        "0x40dedfc4",
+        "0x40dedfc4",
+        "0x40dee058",
+        "0x40dee058",
+        "0x40dee0f8",
+        "0x40dee128",
+        "0x40dee180",
+        "0x40dee070",
+        "0x40dee1b0",
+        "0x40dee000",
+        "0x40dee1e0",
+        "0x40dee000",
+        "0x40dee210",
+        "0x40dee0a0"
+      ]
+    },
+    "0xa029eb000": {
+      "eg_offset": "0x4cf6000",
+      "targets": [
+        "0x40e0ae3c",
+        "0x40e0ae3c",
+        "0x40e0ae4c",
+        "0x40e0ae5c",
+        "0x40e0ae6c"
+      ]
+    }
+  },
+  "direct_b_bl_only": {
+    "0x40e12090": [],
+    "0x40e12128": [],
+    "0x40e15e58": [
+      "0x40e10f20",
+      "0x40e110b0",
+      "0x40e1123c",
+      "0x40e112f4"
+    ],
+    "0x40e10498": [
+      "0x40e2b72c"
+    ],
+    "0x40dedc00": [
+      "0x40dab6a8",
+      "0x40dac338",
+      "0x40dad294",
+      "0x40dad3e0",
+      "0x40dad9e0",
+      "0x40dadb54",
+      "0x40dae8b4",
+      "0x40daea2c",
+      "0x40db029c",
+      "0x40db15d0",
+      "0x40db1a54",
+      "0x40db1c68",
+      "0x40db275c"
+    ]
+  },
+  "adr_adrp_movz_forms": {
+    "0x40e12090": [],
+    "0x40e12128": []
+  },
+  "lit64_window_fn_forms": {
+    "0x40e12090": [],
+    "0x40e12128": []
+  },
   "segments": {
     "data_va_range": "[0xA02808000..0xA02AB5000)",
     "bss_va_range": "[0xA02AFB000..0xA04B89000)",
     "bss_mmu_attr": "0xC (RW cached, boot-zeroed)",
-    "reserved_telemetry_bss": "[0xA04B88000..0xA04B883FF] (0 xrefs in 81.8 MB EG image)",
+    "reserved_telemetry_bss": "[0xA04B88000..0xA04B883FF] (no hits for two scanned patterns, indirect use unknown)",
     "code_cave_8k": "[0x40BC0000..0x40BC1FFF] (8,192 bytes all 0x00)"
   },
   "verification_summary": {
-    "verified_exact_words": 198,
+    "verified_exact_words": 281,
     "extra_assertions": 3,
-    "disasm_proof_windows": 45,
-    "disasm_proof_instructions": 2365,
+    "disasm_proof_windows": 105,
+    "disasm_proof_instructions": 7446,
     "subsystem_word_counts": {
-      "01_boot_runner": 9,
+      "01_boot_runner": 14,
       "02_config_xopt": 28,
-      "03_dual_grid": 17,
-      "04_ipu_arbitration": 32,
-      "05_spatial_tiers": 31,
-      "06_fallback_modes": 6,
-      "07_cand_poly": 11,
-      "08_temporal_ring": 18,
-      "09_deadband_servo": 15,
-      "10_dma_dedup": 11,
-      "11_evf_exif": 20
+      "03_dual_grid": 26,
+      "04_ipu_arbitration": 35,
+      "05_spatial_tiers": 41,
+      "06_fallback_modes": 21,
+      "07_cand_poly": 19,
+      "08_temporal_ring": 25,
+      "09_deadband_servo": 22,
+      "10_dma_dedup": 21,
+      "11_evf_exif": 29
     }
   },
+  "annotation_scope": "Names and interpretations are not verified by word equality.",
   "key_constants": {
     "live_view_eval_threshold_w": "0x780 (1920)",
     "portrait_eye_height_gate": "0xC0 (192)",
@@ -61,25 +145,25 @@
     "bird_latch_timer_raw_ticks": "0x2DC6C0 (3,000,000 raw ticks; time unit untraced)",
     "lens_dma_ring_slots": 1000,
     "lens_dma_slot_bytes": "0x2A (42)",
-    "exif_afinfo2_tag": "0x00B7 (80-byte zero-init, 8256x5504 full-frame coords)"
+    "exif_afinfo2_tag": "0x00B7 (80-byte zero-init, layout and final clear conditional)"
   },
   "untraced_hardware_boundaries": [
     {
       "boundary_id": "B1_IPU_CNN_ACCELERATOR",
       "direction": "上游未完全追查 (跨核/NPU硬件边界)",
-      "interface": "Writes raw subject descriptors into 0xA037D68B8 (0x2B68 bytes) before ARM64 0x40DFF96C memcpy -> 0xA037D3D50.",
+      "interface": "Conditional copy from 0xA037D68B8 to 0xA037D3D50 at 0x40DFF990, producer untraced.",
       "what_is_unknown": "Neural network weights, internal confidence calibration, bounding-box smoothing/NMS inside the dedicated EXPEED 7 IPU/CNN subsystem."
     },
     {
       "boundary_id": "B2_PDAF_CORRELATOR_ASIC_DSP",
       "direction": "上游未完全追查 (跨核/硬件PDAF相关器边界)",
-      "interface": "Populates raw Grid A defocus i32[493] ([0xA037D9650+0xE8]) and 3-bit hardware status u16[493] ([+0xF0], st=0..7) before ARM64 0x40E0A2C0.",
+      "interface": "Pointer alias required for 40E1ED54/58 (40E2B448). Direct status store at 40E1EEC4. Earlier producers untraced.",
       "what_is_unknown": "Sensor dual-pixel phase correlation kernel, SNR/contrast gating thresholds that assign st=0 vs st=1 vs st>=2, and micro-lens crosstalk compensation."
     },
     {
       "boundary_id": "B3_EXTERNAL_LENS_MCU_PID",
       "direction": "下游未完全追查 (跨MCU/卡口总线边界)",
-      "interface": "Receives deduplicated focus drive packets dispatched by ARM64 0x40DEDC00 -> 0x40DEF1FC and returns encoder packets via the 1,000-slot DMA ring 0xA161E82C0 (0xA410 / 0x2A).",
+      "interface": "Indirect switch: op 3/4 -> 40DEF080, 10/12 -> 40DEF1FC. External transport untraced.",
       "what_is_unknown": "Internal lens MCU motor current PID loop, backlash compensation, STM/VCM/SWM deceleration profile, and FTZ protocol translator timing."
     }
   ],
@@ -805,7 +889,7 @@
       "word": "0x9400019D",
       "disasm": "bl #0x40e0b280",
       "subsystem": "05_spatial_tiers",
-      "note": "bl 0x40E0B280 (col_span >= 6 P33 Trimmed Cluster)"
+      "note": "bl 0x40E0B280 (col_span >= 6 P33 Seed Cluster)"
     },
     {
       "va": "0x40E0AAEC",
@@ -819,7 +903,7 @@
       "word": "0x940001A7",
       "disasm": "bl #0x40e0b5c8",
       "subsystem": "05_spatial_tiers",
-      "note": "bl 0x40E0B5C8 (Pre-Smoothed Grid B cluster check)"
+      "note": "bl 0x40E0B5C8 (Grid B cluster check)"
     },
     {
       "va": "0x40E0B030",
@@ -1036,7 +1120,7 @@
       "word": "0x4B882128",
       "disasm": "sub w8, w9, w8, asr #8",
       "subsystem": "07_cand_poly",
-      "note": "T_raw = H0 - (delta_q8 >> 8) (mount-polarity preserving)"
+      "note": "[x19+0xc] minus truncated sum of two conversions"
     },
     {
       "va": "0x40DB76B0",
@@ -1050,7 +1134,7 @@
       "word": "0x7940050B",
       "disasm": "ldrh w11, [x8, #2]",
       "subsystem": "08_temporal_ring",
-      "note": "Load Q8 F_eff u16[P30 + 2]"
+      "note": "Load u16[*(F350+0x20)+2], physical interpretation unverified"
     },
     {
       "va": "0x40E12130",
@@ -1218,7 +1302,7 @@
       "word": "0x79400529",
       "disasm": "ldrh w9, [x9, #2]",
       "subsystem": "09_deadband_servo",
-      "note": "Load Q8 F_eff u16[P30 + 2] for deadband gate"
+      "note": "Load u16[*(F350+0x20)+2], physical interpretation unverified for deadband gate"
     },
     {
       "va": "0x40E0E810",
@@ -1253,7 +1337,7 @@
       "word": "0xB9404508",
       "disasm": "ldr w8, [x8, #0x44]",
       "subsystem": "09_deadband_servo",
-      "note": "Local pass-through: load filtered T_avg [U+0x1944]"
+      "note": "Local pass-through: load committed target [U+0x1944]"
     },
     {
       "va": "0x40E104AC",
@@ -1274,7 +1358,7 @@
       "word": "0x29012280",
       "disasm": "stp w0, w8, [x20, #8]",
       "subsystem": "09_deadband_servo",
-      "note": "Commit H0 & T_drv -> [0xA037DBC08 + 8..15]"
+      "note": "Store DB3F5C result and [x21+4] -> [0xA037DBC08 + 8..15]"
     },
     {
       "va": "0x4117A320",
@@ -1442,14 +1526,14 @@
       "word": "0x79007EA8",
       "disasm": "strh w8, [x21, #0x3e]",
       "subsystem": "11_evf_exif",
-      "note": "Write AFInfo2[0x3E] = image width (8256)"
+      "note": "Write AFInfo2[0x3E] = width field from +0x1A6C"
     },
     {
       "va": "0x406ED420",
       "word": "0x790082A8",
       "disasm": "strh w8, [x21, #0x40]",
       "subsystem": "11_evf_exif",
-      "note": "Write AFInfo2[0x40] = image height (5504)"
+      "note": "Write AFInfo2[0x40] = height field from +0x1A6E"
     },
     {
       "va": "0x406ED428",
@@ -1492,6 +1576,587 @@
       "disasm": "strb w9, [x21, #0x4a]",
       "subsystem": "11_evf_exif",
       "note": "Write AFInfo2[0x4A] = primary/tracking flag (Site C hook @ 0x406ED45C)"
+    },
+    {
+      "va": "0x40161394",
+      "word": "0x8B160100",
+      "disasm": "add x0, x8, x22",
+      "subsystem": "01_boot_runner",
+      "note": "add x0, x8, x22"
+    },
+    {
+      "va": "0x40161398",
+      "word": "0x8B180121",
+      "disasm": "add x1, x9, x24",
+      "subsystem": "01_boot_runner",
+      "note": "add x1, x9, x24"
+    },
+    {
+      "va": "0x401613A8",
+      "word": "0x97FFFDFB",
+      "disasm": "bl #0x40160b94",
+      "subsystem": "01_boot_runner",
+      "note": "bl #0x40160b94"
+    },
+    {
+      "va": "0x40E2CD24",
+      "word": "0x54003940",
+      "disasm": "b.eq #0x40e2d44c",
+      "subsystem": "01_boot_runner",
+      "note": "b.eq #0x40e2d44c"
+    },
+    {
+      "va": "0x40E2D408",
+      "word": "0x97FF8C7A",
+      "disasm": "bl #0x40e105f0",
+      "subsystem": "01_boot_runner",
+      "note": "bl #0x40e105f0"
+    },
+    {
+      "va": "0x40DFF968",
+      "word": "0x37000168",
+      "disasm": "tbnz w8, #0, #0x40dff994",
+      "subsystem": "03_dual_grid",
+      "note": "tbnz w8, #0, #0x40dff994"
+    },
+    {
+      "va": "0x40DFFAE8",
+      "word": "0xA90EAB49",
+      "disasm": "stp x9, x10, [x26, #0xe8]",
+      "subsystem": "03_dual_grid",
+      "note": "stp x9, x10, [x26, #0xe8]"
+    },
+    {
+      "va": "0x40E1ED54",
+      "word": "0xB82279F2",
+      "disasm": "str w18, [x15, x2, lsl #2]",
+      "subsystem": "03_dual_grid",
+      "note": "str w18, [x15, x2, lsl #2]"
+    },
+    {
+      "va": "0x40E1ED58",
+      "word": "0x792684C3",
+      "disasm": "strh w3, [x6, #0x1342]",
+      "subsystem": "03_dual_grid",
+      "note": "strh w3, [x6, #0x1342]"
+    },
+    {
+      "va": "0x40E1EEC4",
+      "word": "0x79000368",
+      "disasm": "strh w8, [x27]",
+      "subsystem": "03_dual_grid",
+      "note": "strh w8, [x27]"
+    },
+    {
+      "va": "0x40E1E39C",
+      "word": "0x1A8B27EB",
+      "disasm": "csinc w11, wzr, w11, hs",
+      "subsystem": "03_dual_grid",
+      "note": "csinc w11, wzr, w11, hs"
+    },
+    {
+      "va": "0x40E2C7BC",
+      "word": "0x97FFC6E1",
+      "disasm": "bl #0x40e1e340",
+      "subsystem": "03_dual_grid",
+      "note": "bl #0x40e1e340"
+    },
+    {
+      "va": "0x40E0963C",
+      "word": "0x54000E41",
+      "disasm": "b.ne #0x40e09804",
+      "subsystem": "04_ipu_arbitration",
+      "note": "b.ne #0x40e09804"
+    },
+    {
+      "va": "0x40E09648",
+      "word": "0x54003C61",
+      "disasm": "b.ne #0x40e09dd4",
+      "subsystem": "04_ipu_arbitration",
+      "note": "b.ne #0x40e09dd4"
+    },
+    {
+      "va": "0x40E09E18",
+      "word": "0xB9005B02",
+      "disasm": "str w2, [x24, #0x58]",
+      "subsystem": "04_ipu_arbitration",
+      "note": "str w2, [x24, #0x58]"
+    },
+    {
+      "va": "0x40E0B300",
+      "word": "0x13001E54",
+      "disasm": "sxtb w20, w18",
+      "subsystem": "05_spatial_tiers",
+      "note": "sxtb w20, w18"
+    },
+    {
+      "va": "0x40E0B314",
+      "word": "0x37F80094",
+      "disasm": "tbnz w20, #0x1f, #0x40e0b324",
+      "subsystem": "05_spatial_tiers",
+      "note": "tbnz w20, #0x1f, #0x40e0b324"
+    },
+    {
+      "va": "0x40E0B324",
+      "word": "0x91000508",
+      "disasm": "add x8, x8, #1",
+      "subsystem": "05_spatial_tiers",
+      "note": "add x8, x8, #1"
+    },
+    {
+      "va": "0x40E0B85C",
+      "word": "0x8B2DAD8E",
+      "disasm": "add x14, x12, w13, sxth #3",
+      "subsystem": "05_spatial_tiers",
+      "note": "add x14, x12, w13, sxth #3"
+    },
+    {
+      "va": "0x40E0B884",
+      "word": "0x5400006C",
+      "disasm": "b.gt #0x40e0b890",
+      "subsystem": "05_spatial_tiers",
+      "note": "b.gt #0x40e0b890"
+    },
+    {
+      "va": "0x40E0AE38",
+      "word": "0xD61F0120",
+      "disasm": "br x9",
+      "subsystem": "05_spatial_tiers",
+      "note": "br x9"
+    },
+    {
+      "va": "0x40E0AE20",
+      "word": "0x540002C8",
+      "disasm": "b.hi #0x40e0ae78",
+      "subsystem": "05_spatial_tiers",
+      "note": "b.hi #0x40e0ae78"
+    },
+    {
+      "va": "0x40E0B580",
+      "word": "0x396D0168",
+      "disasm": "ldrb w8, [x11, #0xb40]",
+      "subsystem": "05_spatial_tiers",
+      "note": "ldrb w8, [x11, #0xb40]"
+    },
+    {
+      "va": "0x40E0B598",
+      "word": "0xD65F03C0",
+      "disasm": "ret",
+      "subsystem": "05_spatial_tiers",
+      "note": "ret "
+    },
+    {
+      "va": "0x40E020FC",
+      "word": "0x54000521",
+      "disasm": "b.ne #0x40e021a0",
+      "subsystem": "06_fallback_modes",
+      "note": "b.ne #0x40e021a0"
+    },
+    {
+      "va": "0x40E02198",
+      "word": "0xB869791D",
+      "disasm": "ldr w29, [x8, x9, lsl #2]",
+      "subsystem": "06_fallback_modes",
+      "note": "ldr w29, [x8, x9, lsl #2]"
+    },
+    {
+      "va": "0x40E0219C",
+      "word": "0x14000032",
+      "disasm": "b #0x40e02264",
+      "subsystem": "06_fallback_modes",
+      "note": "b #0x40e02264"
+    },
+    {
+      "va": "0x40E02268",
+      "word": "0x94000B2A",
+      "disasm": "bl #0x40e04f10",
+      "subsystem": "06_fallback_modes",
+      "note": "bl #0x40e04f10"
+    },
+    {
+      "va": "0x40E02288",
+      "word": "0x94000B84",
+      "disasm": "bl #0x40e05098",
+      "subsystem": "06_fallback_modes",
+      "note": "bl #0x40e05098"
+    },
+    {
+      "va": "0x40E05154",
+      "word": "0x7100087F",
+      "disasm": "cmp w3, #2",
+      "subsystem": "06_fallback_modes",
+      "note": "cmp w3, #2"
+    },
+    {
+      "va": "0x40E05350",
+      "word": "0x710008BF",
+      "disasm": "cmp w5, #2",
+      "subsystem": "06_fallback_modes",
+      "note": "cmp w5, #2"
+    },
+    {
+      "va": "0x40E053A4",
+      "word": "0x9AC90D08",
+      "disasm": "sdiv x8, x8, x9",
+      "subsystem": "06_fallback_modes",
+      "note": "sdiv x8, x8, x9"
+    },
+    {
+      "va": "0x40E0240C",
+      "word": "0x94000B7B",
+      "disasm": "bl #0x40e051f8",
+      "subsystem": "06_fallback_modes",
+      "note": "bl #0x40e051f8"
+    },
+    {
+      "va": "0x40E02468",
+      "word": "0x2A0003FD",
+      "disasm": "mov w29, w0",
+      "subsystem": "06_fallback_modes",
+      "note": "mov w29, w0"
+    },
+    {
+      "va": "0x40E025A4",
+      "word": "0xB900067D",
+      "disasm": "str w29, [x19, #4]",
+      "subsystem": "06_fallback_modes",
+      "note": "str w29, [x19, #4]"
+    },
+    {
+      "va": "0x40E15EEC",
+      "word": "0x1B177D17",
+      "disasm": "mul w23, w8, w23",
+      "subsystem": "07_cand_poly",
+      "note": "mul w23, w8, w23"
+    },
+    {
+      "va": "0x40E15F48",
+      "word": "0x54000380",
+      "disasm": "b.eq #0x40e15fb8",
+      "subsystem": "07_cand_poly",
+      "note": "b.eq #0x40e15fb8"
+    },
+    {
+      "va": "0x40E15F8C",
+      "word": "0x936EFD08",
+      "disasm": "asr x8, x8, #0x2e",
+      "subsystem": "07_cand_poly",
+      "note": "asr x8, x8, #0x2e"
+    },
+    {
+      "va": "0x40E15F94",
+      "word": "0x97FE85C7",
+      "disasm": "bl #0x40db76b0",
+      "subsystem": "07_cand_poly",
+      "note": "bl #0x40db76b0"
+    },
+    {
+      "va": "0x40E15F9C",
+      "word": "0x0B080128",
+      "disasm": "add w8, w9, w8",
+      "subsystem": "07_cand_poly",
+      "note": "add w8, w9, w8"
+    },
+    {
+      "va": "0x40E15FB8",
+      "word": "0x2900A148",
+      "disasm": "stp w8, w8, [x10, #4]",
+      "subsystem": "07_cand_poly",
+      "note": "stp w8, w8, [x10, #4]"
+    },
+    {
+      "va": "0x40DB77DC",
+      "word": "0x94000022",
+      "disasm": "bl #0x40db7864",
+      "subsystem": "07_cand_poly",
+      "note": "bl #0x40db7864"
+    },
+    {
+      "va": "0x40DB788C",
+      "word": "0x9ACA0D08",
+      "disasm": "sdiv x8, x8, x10",
+      "subsystem": "07_cand_poly",
+      "note": "sdiv x8, x8, x10"
+    },
+    {
+      "va": "0x40E120A4",
+      "word": "0x7940412A",
+      "disasm": "ldrh w10, [x9, #0x20]",
+      "subsystem": "08_temporal_ring",
+      "note": "ldrh w10, [x9, #0x20]"
+    },
+    {
+      "va": "0x40E14818",
+      "word": "0x97FFF474",
+      "disasm": "bl #0x40e119e8",
+      "subsystem": "08_temporal_ring",
+      "note": "bl #0x40e119e8"
+    },
+    {
+      "va": "0x40E14D74",
+      "word": "0xB91909AC",
+      "disasm": "str w12, [x13, #0x1908]",
+      "subsystem": "08_temporal_ring",
+      "note": "str w12, [x13, #0x1908]"
+    },
+    {
+      "va": "0x40E14DD4",
+      "word": "0xB919098A",
+      "disasm": "str w10, [x12, #0x1908]",
+      "subsystem": "08_temporal_ring",
+      "note": "str w10, [x12, #0x1908]"
+    },
+    {
+      "va": "0x40E16D08",
+      "word": "0x94118EFE",
+      "disasm": "bl #0x4127a900",
+      "subsystem": "08_temporal_ring",
+      "note": "bl #0x4127a900"
+    },
+    {
+      "va": "0x40E115C4",
+      "word": "0x94001323",
+      "disasm": "bl #0x40e16250",
+      "subsystem": "08_temporal_ring",
+      "note": "bl #0x40e16250"
+    },
+    {
+      "va": "0x40E115D4",
+      "word": "0x9400131F",
+      "disasm": "bl #0x40e16250",
+      "subsystem": "08_temporal_ring",
+      "note": "bl #0x40e16250"
+    },
+    {
+      "va": "0x40E0F72C",
+      "word": "0xA905A748",
+      "disasm": "stp x8, x9, [x26, #0x58]",
+      "subsystem": "09_deadband_servo",
+      "note": "stp x8, x9, [x26, #0x58]"
+    },
+    {
+      "va": "0x40E0E7EC",
+      "word": "0x540001A1",
+      "disasm": "b.ne #0x40e0e820",
+      "subsystem": "09_deadband_servo",
+      "note": "b.ne #0x40e0e820"
+    },
+    {
+      "va": "0x40E0E970",
+      "word": "0xB980414A",
+      "disasm": "ldrsw x10, [x10, #0x40]",
+      "subsystem": "09_deadband_servo",
+      "note": "ldrsw x10, [x10, #0x40]"
+    },
+    {
+      "va": "0x40E0E994",
+      "word": "0x97FEA4EF",
+      "disasm": "bl #0x40db7d50",
+      "subsystem": "09_deadband_servo",
+      "note": "bl #0x40db7d50"
+    },
+    {
+      "va": "0x40E104D4",
+      "word": "0x97FE8EA2",
+      "disasm": "bl #0x40db3f5c",
+      "subsystem": "09_deadband_servo",
+      "note": "bl #0x40db3f5c"
+    },
+    {
+      "va": "0x40DB3F64",
+      "word": "0x97FB2205",
+      "disasm": "bl #0x40c7c778",
+      "subsystem": "09_deadband_servo",
+      "note": "bl #0x40c7c778"
+    },
+    {
+      "va": "0x40DB3F94",
+      "word": "0x9400E8C8",
+      "disasm": "bl #0x40dee2b4",
+      "subsystem": "09_deadband_servo",
+      "note": "bl #0x40dee2b4"
+    },
+    {
+      "va": "0x40DEDC98",
+      "word": "0x54000863",
+      "disasm": "b.lo #0x40dedda4",
+      "subsystem": "10_dma_dedup",
+      "note": "b.lo #0x40dedda4"
+    },
+    {
+      "va": "0x40DEDD60",
+      "word": "0x54000268",
+      "disasm": "b.hi #0x40deddac",
+      "subsystem": "10_dma_dedup",
+      "note": "b.hi #0x40deddac"
+    },
+    {
+      "va": "0x40DEDD80",
+      "word": "0x54000161",
+      "disasm": "b.ne #0x40deddac",
+      "subsystem": "10_dma_dedup",
+      "note": "b.ne #0x40deddac"
+    },
+    {
+      "va": "0x40DEDDA0",
+      "word": "0x54000061",
+      "disasm": "b.ne #0x40deddac",
+      "subsystem": "10_dma_dedup",
+      "note": "b.ne #0x40deddac"
+    },
+    {
+      "va": "0x40DEDFFC",
+      "word": "0xD61F0100",
+      "disasm": "br x8",
+      "subsystem": "10_dma_dedup",
+      "note": "br x8"
+    },
+    {
+      "va": "0x40DEE06C",
+      "word": "0x1400003E",
+      "disasm": "b #0x40dee164",
+      "subsystem": "10_dma_dedup",
+      "note": "b #0x40dee164"
+    },
+    {
+      "va": "0x40DEE178",
+      "word": "0x940003C2",
+      "disasm": "bl #0x40def080",
+      "subsystem": "10_dma_dedup",
+      "note": "bl #0x40def080"
+    },
+    {
+      "va": "0x40DEF08C",
+      "word": "0xB9402409",
+      "disasm": "ldr w9, [x0, #0x24]",
+      "subsystem": "10_dma_dedup",
+      "note": "ldr w9, [x0, #0x24]"
+    },
+    {
+      "va": "0x40DEF0FC",
+      "word": "0x9409E2AD",
+      "disasm": "bl #0x41067bb0",
+      "subsystem": "10_dma_dedup",
+      "note": "bl #0x41067bb0"
+    },
+    {
+      "va": "0x40F2E9D8",
+      "word": "0x940D2FCA",
+      "disasm": "bl #0x4127a900",
+      "subsystem": "11_evf_exif",
+      "note": "bl #0x4127a900"
+    },
+    {
+      "va": "0x40F2EA48",
+      "word": "0x3900034C",
+      "disasm": "strb w12, [x26]",
+      "subsystem": "11_evf_exif",
+      "note": "strb w12, [x26]"
+    },
+    {
+      "va": "0x406ED3A4",
+      "word": "0x54000300",
+      "disasm": "b.eq #0x406ed404",
+      "subsystem": "11_evf_exif",
+      "note": "b.eq #0x406ed404"
+    },
+    {
+      "va": "0x406ED3E4",
+      "word": "0x942E3547",
+      "disasm": "bl #0x4127a900",
+      "subsystem": "11_evf_exif",
+      "note": "bl #0x4127a900"
+    },
+    {
+      "va": "0x406ED490",
+      "word": "0x942E35AC",
+      "disasm": "bl #0x4127ab40",
+      "subsystem": "11_evf_exif",
+      "note": "bl #0x4127ab40"
+    },
+    {
+      "va": "0x406ED4BC",
+      "word": "0x54FFFE20",
+      "disasm": "b.eq #0x406ed480",
+      "subsystem": "11_evf_exif",
+      "note": "b.eq #0x406ed480"
+    },
+    {
+      "va": "0x40E1EE50",
+      "word": "0x7100091F",
+      "disasm": "cmp w8, #2",
+      "subsystem": "03_dual_grid",
+      "note": "cmp w8, #2 (range scan only for st <= 2)"
+    },
+    {
+      "va": "0x40E1EEC0",
+      "word": "0x320007E8",
+      "disasm": "mov w8, #3",
+      "subsystem": "03_dual_grid",
+      "note": "mov w8, #3 (status rewritten to 3)"
+    },
+    {
+      "va": "0x40E0B84C",
+      "word": "0x2A1F03ED",
+      "disasm": "mov w13, wzr",
+      "subsystem": "05_spatial_tiers",
+      "note": "mov w13, wzr (P33 mean scan starts at index 0)"
+    },
+    {
+      "va": "0x40E020F8",
+      "word": "0x7100091F",
+      "disasm": "cmp w8, #2",
+      "subsystem": "06_fallback_modes",
+      "note": "cmp w8, #2 (single-point branch select)"
+    },
+    {
+      "va": "0x40E17638",
+      "word": "0x396CE100",
+      "disasm": "ldrb w0, [x8, #0xb38]",
+      "subsystem": "06_fallback_modes",
+      "note": "ldrb w0, [x8, #0xb38] (neighborhood gate)"
+    },
+    {
+      "va": "0x40E0242C",
+      "word": "0xB9400F0A",
+      "disasm": "ldr w10, [x24, #0xc]",
+      "subsystem": "06_fallback_modes",
+      "note": "ldr w10, [x24, #0xc] (reference for center vs cluster)"
+    },
+    {
+      "va": "0x40E02444",
+      "word": "0x5400084D",
+      "disasm": "b.le #0x40e0254c",
+      "subsystem": "06_fallback_modes",
+      "note": "b.le (keep center when not farther from reference)"
+    },
+    {
+      "va": "0x40DEF248",
+      "word": "0x9409E225",
+      "disasm": "bl #0x41067adc",
+      "subsystem": "10_dma_dedup",
+      "note": "bl #0x41067adc (op 10/12 sender)"
+    },
+    {
+      "va": "0x40F2E7B0",
+      "word": "0x3900035F",
+      "disasm": "strb wzr, [x26]",
+      "subsystem": "11_evf_exif",
+      "note": "strb wzr, [x26] (layout flag cleared, mode 2)"
+    },
+    {
+      "va": "0x40F2E994",
+      "word": "0x5282B008",
+      "disasm": "mov w8, #0x1580",
+      "subsystem": "11_evf_exif",
+      "note": "mov w8, #0x1580 (mode 4 height)"
+    },
+    {
+      "va": "0x40F2E998",
+      "word": "0x52840809",
+      "disasm": "mov w9, #0x2040",
+      "subsystem": "11_evf_exif",
+      "note": "mov w9, #0x2040 (mode 4 width)"
     }
   ]
 }

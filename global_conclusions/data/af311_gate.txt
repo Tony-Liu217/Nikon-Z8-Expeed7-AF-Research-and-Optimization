@@ -1,0 +1,62 @@
+﻿==============================================================================
+EMPIRICAL & TELEMETRY PRE-PUBLICATION AUDIT GATE REPORT
+Telemetry CSV : data\4.24_official\frames_cleaned.csv
+Measured CSV  : data\4.24_official\agy_frames_measured.csv
+==============================================================================
+
+[WARN] G1_FIELD_HYGIENE
+  - zero_or_constant_columns: []
+  - low_cardinality_discrete_columns: [{"column": "drive_opcode", "n_unique": 4, "values": [3.0, 10.0, 6.0, 5.0]}, {"column": "pdaf_defocus_q8", "n_unique": 3, "values": [2084.0, 1.0, 2.0]}, {"column": "target_velocity", "n_unique": 3, "values": [0.0, -273.0, -123.0]}, {"column": "af_focus_status", "n_unique": 2, "values": [2.0, 1.0]}, {"column": "drive_decision_mode", "n_unique": 5, "values": [7.0, 2.0, 0.0, 4.0, 3.0]}]
+  - stale_dominant_nonzero_columns: [{"column": "servo_cmd_step", "dominant_nonzero_value": -682.0, "share_of_nonzero": 0.8703, "n_nonzero": 686, "n_total": 1608}, {"column": "pdaf_rel_span", "dominant_nonzero_value": 8.0, "share_of_nonzero": 0.5336, "n_nonzero": 1608, "n_total": 1608}, {"column": "deadband_substate", "dominant_nonzero_value": 1.0, "share_of_nonzero": 0.7937, "n_nonzero": 863, "n_total": 1608}]
+  - high_snapshot_repeat_bursts: []
+  - rule: "Discrete columns (n_unique<=5) MUST NOT be treated as continuous physical quantities; stale dominant non-zero columns (>50% identical) MUST NOT be treated as per-frame live commands."
+
+[FAIL] G2_TEMPORAL_ALIGNMENT
+  - tested_moving_bursts: 25
+  - lag0_aligned_bursts: 24
+  - misaligned_bursts: [{"burst_id": "B27", "fps": 60.2, "best_lag_frames": -3, "r_at_lag0": -0.63, "r_at_best_lag": -0.951}]
+  - rule: "Bursts with best |r(H_{t+k}, Q_t)| at k!=0 have pipeline phase lag and MUST NOT be plotted as unshifted frame-synchronous waveforms."
+
+[FAIL] G3_CALIBRATION_RESIDUALS
+  - primary_lens: "AF-S NIKKOR 500mm f/5.6E PF ED VR"
+  - n_distance_bins: 3
+  - macro_R: 0.9858
+  - apparent_um_per_step: 5.13
+  - target_scale_steps: 18.9
+  - max_abs_residual_steps: 637.8
+  - median_abs_residual_steps: 492.1
+  - pointwise_residuals_steps: [-492.1, 637.8, -145.8]
+  - max_intra_bin_span_steps: 2132.0
+  - max_residual_to_target_ratio: 33.75
+  - max_bin_span_to_target_ratio: 112.8
+  - rule: "Calibration FAILS whenever max_abs_residual > 0.25 * target_scale or single-bin span > target_scale, regardless of how close macro R is to 1.0."
+
+[FAIL] G4_ANTI_CIRCULARITY_AND_ASYMMETRY
+  - n_bursts: 17
+  - median_signed_corr_H_vs_Q: -0.928
+  - median_insample_abs_corr_trap: -0.899
+  - odd_even_positive_offset_splits: "33/34"
+  - odd_even_median_offset_steps: 9.75
+  - pooled_dref_p05_p50_p95: [-3.0, 10.0, 55.0]
+  - share_below_ref_minus_2: 0.0333
+  - symmetric_gaussian_expected_below_minus_2: 0.2161
+  - boundary_peak_no_interior_turnover: true
+  - peak_bin: "(-60, -12]"
+  - peak_bin_median_q: 1.195
+  - rule: "When boundary_peak_no_interior_turnover=True or distribution is one-sided, in-sample high-Q reference IS NOT the true optical focus peak (MF sweep ground truth required), and |H - opt| bell-curve plots are FORBIDDEN."
+
+[FAIL] G5_SPECTRUM_VS_AR1_NULL
+  - target_band_hz: [5.0, 7.0]
+  - tested_bursts: 27
+  - nyquist_eligible_bursts: 25
+  - dominant_peak_in_band: "0/27"
+  - significant_vs_ar1_p_lt_0p05: "0/25"
+  - min_p_ar1: 0.107
+  - rule: "Claiming a periodic limit cycle in target_band_hz is FORBIDDEN when AR(1) red-noise null hypothesis is not rejected (p < 0.05)."
+
+[FAIL] G6_DIRECTIONAL_HARM_CHECK
+  - min_step: 4.0
+  - quadrants: {"far(-)_samedir": {"n": 120, "improved": 105, "improve_rate": 0.875}, "far(-)_reversal": {"n": 134, "improved": 126, "improve_rate": 0.94}, "near(+)_samedir": {"n": 104, "improved": 3, "improve_rate": 0.029}, "near(+)_reversal": {"n": 131, "improved": 11, "improve_rate": 0.084}}
+  - reversal_improve_rate_gap: 0.856
+  - counterfactual_ge_0p8_p95: {"actual_all_frames": 0.414, "freeze_near_burst_median_pm3": 0.484, "hold_near_highQ_ref_pm3": 0.863}
+  - rule: "When reversal_improve_rate_gap > 0.35, direction-blind deadband widening or symmetric reversal damping is FORBIDDEN because it blocks beneficial recovery moves and freezes bias."

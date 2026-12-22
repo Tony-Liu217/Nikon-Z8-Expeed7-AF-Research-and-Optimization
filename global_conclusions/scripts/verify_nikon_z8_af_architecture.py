@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Reproducible three-point ARM64 firmware verification script for Nikon Z8 (C 3.11).
+"""Reproducible static ARM64 firmware verification script for Nikon Z8 (C 3.11).
 
-Unpacks Z_8_0311.bin (EG image @ VA 0x40160000), asserts 198+ exact ARM64 machine words
-and boot segment descriptors across all 11 AF subsystems, scans zero-xref safety of the
+Unpacks Z_8_0311.bin (EG image @ VA 0x40160000), asserts selected exact ARM64 machine words
+and boot segment descriptors across all 11 AF subsystems, scans two reference patterns for the
 top-of-.bss telemetry window, and exports:
   - data/nikon_z8_af_re_digest.json
   - data/nikon_z8_af_disasm_proof.txt
@@ -33,7 +33,7 @@ EG_BYTES = 81807711
 EXPECTED_SHA256 = "d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96"
 
 
-# Exact verified ARM64 instruction words (VA, expected_u32, subsystem, semantic_note).
+# Exact verified ARM64 instruction words (VA, expected_u32, subsystem, annotation_only).
 # Every word below was directly read from Z_8_0311.bin EG image via Capstone.
 VERIFIED_WORDS: list[tuple[int, int, str, str]] = [
     # --- 01. Boot MMU & Master AF Runner ---
@@ -140,9 +140,9 @@ VERIFIED_WORDS: list[tuple[int, int, str, str]] = [
     (0x40E0AA1C, 0x7108FD1F, "05_spatial_tiers", "Secondary cross-check gate: box_w <= #0x23F (575)"),
     (0x40E0AB34, 0x7100157F, "05_spatial_tiers", "Tier 2/3 gate: cmp col_span, #5 (==5 Pair-Clu, >=6 P33)"),
     (0x40E0AB6C, 0x94000137, "05_spatial_tiers", "bl 0x40E0B048 (col_span == 5 Pair-Consensus Cluster)"),
-    (0x40E0AC0C, 0x9400019D, "05_spatial_tiers", "bl 0x40E0B280 (col_span >= 6 P33 Trimmed Cluster)"),
+    (0x40E0AC0C, 0x9400019D, "05_spatial_tiers", "bl 0x40E0B280 (col_span >= 6 P33 Seed Cluster)"),
     (0x40E0AAEC, 0x94000239, "05_spatial_tiers", "bl 0x40E0B3D0 (Bank-1 [p90+0x08] channel pair-consensus check)"),
-    (0x40E0AF2C, 0x940001A7, "05_spatial_tiers", "bl 0x40E0B5C8 (Pre-Smoothed Grid B cluster check)"),
+    (0x40E0AF2C, 0x940001A7, "05_spatial_tiers", "bl 0x40E0B5C8 (Grid B cluster check)"),
     (0x40E0B030, 0x529E8029, "05_spatial_tiers", "Grid B near-override lo16 0xF401 (0x1F401 = 128,001)"),
     (0x40E0B038, 0x72A00029, "05_spatial_tiers", "Grid B near-override hi16 0x0001 (0x1F401)"),
     (0x40E0B0B0, 0x710005FF, "05_spatial_tiers", "0x40E0B048 collects Grid A cells with st <= 1"),
@@ -175,10 +175,10 @@ VERIFIED_WORDS: list[tuple[int, int, str, str]] = [
     (0x40E15F54, 0x72A20C56, "07_cand_poly", "Fixed-point /1000 magic hi16 0x1062"),
     (0x40E15F70, 0x9366FD08, "07_cand_poly", "asr #0x26 (signed / 1000 shift)"),
     (0x40E15F78, 0x97FE85CE, "07_cand_poly", "bl 0x40DB76B0 (optical defocus-to-Q8-steps poly)"),
-    (0x40E15FB4, 0x4B882128, "07_cand_poly", "T_raw = H0 - (delta_q8 >> 8) (mount-polarity preserving)"),
+    (0x40E15FB4, 0x4B882128, "07_cand_poly", "[x19+0xc] minus truncated sum of two conversions"),
     (0x40DB76B0, 0xF81D0FF6, "07_cand_poly", "Pure read-only optical poly 0x40DB76B0 prologue"),
     # --- 08. 64-Frame Temporal Ring & Q8 F_eff Breakpoints ---
-    (0x40E12128, 0x7940050B, "08_temporal_ring", "Load Q8 F_eff u16[P30 + 2]"),
+    (0x40E12128, 0x7940050B, "08_temporal_ring", "Load u16[*(F350+0x20)+2], physical interpretation unverified"),
     (0x40E12130, 0x710B517F, "08_temporal_ring", "F_eff breakpoint 1: cmp #0x2D4 (f/2.83)"),
     (0x40E12140, 0x7110017F, "08_temporal_ring", "F_eff breakpoint 2: cmp #0x400 (f/4.00)"),
     (0x40E12150, 0x7116A57F, "08_temporal_ring", "F_eff breakpoint 3: cmp #0x5A9 (f/5.66)"),
@@ -203,15 +203,15 @@ VERIFIED_WORDS: list[tuple[int, int, str, str]] = [
     (0x40E0E7C0, 0x97FE95F4, "09_deadband_servo", "bl 0x40DB3F90 (read live H0 for deadband eval)"),
     (0x40E0E7E4, 0x97FEA445, "09_deadband_servo", "bl 0x40DB78F8 (steps-to-defocus inverse poly)"),
     (0x40E0E7F4, 0x52807D09, "09_deadband_servo", "Scale residual defocus by *1000"),
-    (0x40E0E80C, 0x79400529, "09_deadband_servo", "Load Q8 F_eff u16[P30 + 2] for deadband gate"),
+    (0x40E0E80C, 0x79400529, "09_deadband_servo", "Load u16[*(F350+0x20)+2], physical interpretation unverified for deadband gate"),
     (0x40E0E810, 0x710B513F, "09_deadband_servo", "Compare F_eff vs #0x2D4 (f/2.83)"),
     (0x40E0E814, 0x54001123, "09_deadband_servo", "b.lo 0x40E0EA38 (< f/2.83 => #0x500 deadband)"),
     (0x40E0E818, 0x713C011F, "09_deadband_servo", "Deadband gate: cmp |q_scaled|, #0xF00 (>= f/2.83)"),
     (0x40E0E81C, 0x5400112C, "09_deadband_servo", "b.gt 0x40E0EA40 (outside deadband => drive)"),
-    (0x40E0EA54, 0xB9404508, "09_deadband_servo", "Local pass-through: load filtered T_avg [U+0x1944]"),
+    (0x40E0EA54, 0xB9404508, "09_deadband_servo", "Local pass-through: load committed target [U+0x1944]"),
     (0x40E104AC, 0x97FFF821, "09_deadband_servo", "0x40E104A0 calls bl 0x40E0E530"),
     (0x40E104B0, 0xD2978114, "09_deadband_servo", "Servo commit target lo16 0xBC08 (0xA037DBC08)"),
-    (0x40E104DC, 0x29012280, "09_deadband_servo", "Commit H0 & T_drv -> [0xA037DBC08 + 8..15]"),
+    (0x40E104DC, 0x29012280, "09_deadband_servo", "Store DB3F5C result and [x21+4] -> [0xA037DBC08 + 8..15]"),
     # --- 10. 1,000-Slot Lens DMA Ring & Motor Dedup ---
     (0x4117A320, 0xF81F0FFE, "10_dma_dedup", "1,000-slot Lens DMA ring reader 0x4117A320 prologue"),
     (0x4117A33C, 0x52948208, "10_dma_dedup", "Ring byte length 0xA410 (1000 slots * 0x2A bytes)"),
@@ -237,14 +237,99 @@ VERIFIED_WORDS: list[tuple[int, int, str, str]] = [
     (0x406ED338, 0xF81C0FF8, "11_evf_exif", "EXIF MakerNote AFInfo2 writer 0x406ED338 prologue"),
     (0x406ED34C, 0x52800A14, "11_evf_exif", "AFInfo2 buffer zero-init length 0x50 bytes"),
     (0x406ED370, 0x528016E0, "11_evf_exif", "MakerNote tag ID #0xB7 (AFInfo2)"),
-    (0x406ED418, 0x79007EA8, "11_evf_exif", "Write AFInfo2[0x3E] = image width (8256)"),
-    (0x406ED420, 0x790082A8, "11_evf_exif", "Write AFInfo2[0x40] = image height (5504)"),
+    (0x406ED418, 0x79007EA8, "11_evf_exif", "Write AFInfo2[0x3E] = width field from +0x1A6C"),
+    (0x406ED420, 0x790082A8, "11_evf_exif", "Write AFInfo2[0x40] = height field from +0x1A6E"),
     (0x406ED428, 0x790086A8, "11_evf_exif", "Write AFInfo2[0x42] = box cx"),
     (0x406ED430, 0x79008AA8, "11_evf_exif", "Write AFInfo2[0x44] = box cy"),
     (0x406ED43C, 0x79008EA8, "11_evf_exif", "Write AFInfo2[0x46] = box w"),
     (0x406ED44C, 0x1A9F17E9, "11_evf_exif", "cset w9, eq (preceding Site C E7AT Writer hook @ 0x406ED45C)"),
     (0x406ED458, 0x790092AA, "11_evf_exif", "Write AFInfo2[0x48] = box h"),
     (0x406ED45C, 0x39012AA9, "11_evf_exif", "Write AFInfo2[0x4A] = primary/tracking flag (Site C hook @ 0x406ED45C)"),
+    # Branches, producers and consumers added by the independent review.
+    (0x40161394, 0x8B160100, "01_boot_runner", "add x0, x8, x22"),
+    (0x40161398, 0x8B180121, "01_boot_runner", "add x1, x9, x24"),
+    (0x401613A8, 0x97FFFDFB, "01_boot_runner", "bl #0x40160b94"),
+    (0x40E2CD24, 0x54003940, "01_boot_runner", "b.eq #0x40e2d44c"),
+    (0x40E2D408, 0x97FF8C7A, "01_boot_runner", "bl #0x40e105f0"),
+    (0x40DFF968, 0x37000168, "03_dual_grid", "tbnz w8, #0, #0x40dff994"),
+    (0x40DFFAE8, 0xA90EAB49, "03_dual_grid", "stp x9, x10, [x26, #0xe8]"),
+    (0x40E1ED54, 0xB82279F2, "03_dual_grid", "str w18, [x15, x2, lsl #2]"),
+    (0x40E1ED58, 0x792684C3, "03_dual_grid", "strh w3, [x6, #0x1342]"),
+    (0x40E1EEC4, 0x79000368, "03_dual_grid", "strh w8, [x27]"),
+    (0x40E1E39C, 0x1A8B27EB, "03_dual_grid", "csinc w11, wzr, w11, hs"),
+    (0x40E2C7BC, 0x97FFC6E1, "03_dual_grid", "bl #0x40e1e340"),
+    (0x40E0963C, 0x54000E41, "04_ipu_arbitration", "b.ne #0x40e09804"),
+    (0x40E09648, 0x54003C61, "04_ipu_arbitration", "b.ne #0x40e09dd4"),
+    (0x40E09E18, 0xB9005B02, "04_ipu_arbitration", "str w2, [x24, #0x58]"),
+    (0x40E0B300, 0x13001E54, "05_spatial_tiers", "sxtb w20, w18"),
+    (0x40E0B314, 0x37F80094, "05_spatial_tiers", "tbnz w20, #0x1f, #0x40e0b324"),
+    (0x40E0B324, 0x91000508, "05_spatial_tiers", "add x8, x8, #1"),
+    (0x40E0B85C, 0x8B2DAD8E, "05_spatial_tiers", "add x14, x12, w13, sxth #3"),
+    (0x40E0B884, 0x5400006C, "05_spatial_tiers", "b.gt #0x40e0b890"),
+    (0x40E0AE38, 0xD61F0120, "05_spatial_tiers", "br x9"),
+    (0x40E0AE20, 0x540002C8, "05_spatial_tiers", "b.hi #0x40e0ae78"),
+    (0x40E0B580, 0x396D0168, "05_spatial_tiers", "ldrb w8, [x11, #0xb40]"),
+    (0x40E0B598, 0xD65F03C0, "05_spatial_tiers", "ret "),
+    (0x40E020FC, 0x54000521, "06_fallback_modes", "b.ne #0x40e021a0"),
+    (0x40E02198, 0xB869791D, "06_fallback_modes", "ldr w29, [x8, x9, lsl #2]"),
+    (0x40E0219C, 0x14000032, "06_fallback_modes", "b #0x40e02264"),
+    (0x40E02268, 0x94000B2A, "06_fallback_modes", "bl #0x40e04f10"),
+    (0x40E02288, 0x94000B84, "06_fallback_modes", "bl #0x40e05098"),
+    (0x40E05154, 0x7100087F, "06_fallback_modes", "cmp w3, #2"),
+    (0x40E05350, 0x710008BF, "06_fallback_modes", "cmp w5, #2"),
+    (0x40E053A4, 0x9AC90D08, "06_fallback_modes", "sdiv x8, x8, x9"),
+    (0x40E0240C, 0x94000B7B, "06_fallback_modes", "bl #0x40e051f8"),
+    (0x40E02468, 0x2A0003FD, "06_fallback_modes", "mov w29, w0"),
+    (0x40E025A4, 0xB900067D, "06_fallback_modes", "str w29, [x19, #4]"),
+    (0x40E15EEC, 0x1B177D17, "07_cand_poly", "mul w23, w8, w23"),
+    (0x40E15F48, 0x54000380, "07_cand_poly", "b.eq #0x40e15fb8"),
+    (0x40E15F8C, 0x936EFD08, "07_cand_poly", "asr x8, x8, #0x2e"),
+    (0x40E15F94, 0x97FE85C7, "07_cand_poly", "bl #0x40db76b0"),
+    (0x40E15F9C, 0x0B080128, "07_cand_poly", "add w8, w9, w8"),
+    (0x40E15FB8, 0x2900A148, "07_cand_poly", "stp w8, w8, [x10, #4]"),
+    (0x40DB77DC, 0x94000022, "07_cand_poly", "bl #0x40db7864"),
+    (0x40DB788C, 0x9ACA0D08, "07_cand_poly", "sdiv x8, x8, x10"),
+    (0x40E120A4, 0x7940412A, "08_temporal_ring", "ldrh w10, [x9, #0x20]"),
+    (0x40E14818, 0x97FFF474, "08_temporal_ring", "bl #0x40e119e8"),
+    (0x40E14D74, 0xB91909AC, "08_temporal_ring", "str w12, [x13, #0x1908]"),
+    (0x40E14DD4, 0xB919098A, "08_temporal_ring", "str w10, [x12, #0x1908]"),
+    (0x40E16D08, 0x94118EFE, "08_temporal_ring", "bl #0x4127a900"),
+    (0x40E115C4, 0x94001323, "08_temporal_ring", "bl #0x40e16250"),
+    (0x40E115D4, 0x9400131F, "08_temporal_ring", "bl #0x40e16250"),
+    (0x40E0F72C, 0xA905A748, "09_deadband_servo", "stp x8, x9, [x26, #0x58]"),
+    (0x40E0E7EC, 0x540001A1, "09_deadband_servo", "b.ne #0x40e0e820"),
+    (0x40E0E970, 0xB980414A, "09_deadband_servo", "ldrsw x10, [x10, #0x40]"),
+    (0x40E0E994, 0x97FEA4EF, "09_deadband_servo", "bl #0x40db7d50"),
+    (0x40E104D4, 0x97FE8EA2, "09_deadband_servo", "bl #0x40db3f5c"),
+    (0x40DB3F64, 0x97FB2205, "09_deadband_servo", "bl #0x40c7c778"),
+    (0x40DB3F94, 0x9400E8C8, "09_deadband_servo", "bl #0x40dee2b4"),
+    (0x40DEDC98, 0x54000863, "10_dma_dedup", "b.lo #0x40dedda4"),
+    (0x40DEDD60, 0x54000268, "10_dma_dedup", "b.hi #0x40deddac"),
+    (0x40DEDD80, 0x54000161, "10_dma_dedup", "b.ne #0x40deddac"),
+    (0x40DEDDA0, 0x54000061, "10_dma_dedup", "b.ne #0x40deddac"),
+    (0x40DEDFFC, 0xD61F0100, "10_dma_dedup", "br x8"),
+    (0x40DEE06C, 0x1400003E, "10_dma_dedup", "b #0x40dee164"),
+    (0x40DEE178, 0x940003C2, "10_dma_dedup", "bl #0x40def080"),
+    (0x40DEF08C, 0xB9402409, "10_dma_dedup", "ldr w9, [x0, #0x24]"),
+    (0x40DEF0FC, 0x9409E2AD, "10_dma_dedup", "bl #0x41067bb0"),
+    (0x40F2E9D8, 0x940D2FCA, "11_evf_exif", "bl #0x4127a900"),
+    (0x40F2EA48, 0x3900034C, "11_evf_exif", "strb w12, [x26]"),
+    (0x406ED3A4, 0x54000300, "11_evf_exif", "b.eq #0x406ed404"),
+    (0x406ED3E4, 0x942E3547, "11_evf_exif", "bl #0x4127a900"),
+    (0x406ED490, 0x942E35AC, "11_evf_exif", "bl #0x4127ab40"),
+    (0x406ED4BC, 0x54FFFE20, "11_evf_exif", "b.eq #0x406ed480"),
+    # v1.1 independent re-verification additions (annotation only; equality proves presence).
+    (0x40E1EE50, 0x7100091F, "03_dual_grid", "cmp w8, #2 (range scan only for st <= 2)"),
+    (0x40E1EEC0, 0x320007E8, "03_dual_grid", "mov w8, #3 (status rewritten to 3)"),
+    (0x40E0B84C, 0x2A1F03ED, "05_spatial_tiers", "mov w13, wzr (P33 mean scan starts at index 0)"),
+    (0x40E020F8, 0x7100091F, "06_fallback_modes", "cmp w8, #2 (single-point branch select)"),
+    (0x40E17638, 0x396CE100, "06_fallback_modes", "ldrb w0, [x8, #0xb38] (neighborhood gate)"),
+    (0x40E0242C, 0xB9400F0A, "06_fallback_modes", "ldr w10, [x24, #0xc] (reference for center vs cluster)"),
+    (0x40E02444, 0x5400084D, "06_fallback_modes", "b.le (keep center when not farther from reference)"),
+    (0x40DEF248, 0x9409E225, "10_dma_dedup", "bl #0x41067adc (op 10/12 sender)"),
+    (0x40F2E7B0, 0x3900035F, "11_evf_exif", "strb wzr, [x26] (layout flag cleared, mode 2)"),
+    (0x40F2E994, 0x5282B008, "11_evf_exif", "mov w8, #0x1580 (mode 4 height)"),
+    (0x40F2E998, 0x52840809, "11_evf_exif", "mov w9, #0x2040 (mode 4 width)"),
 ]
 
 # Extra deadband #0x500 branch word (0x40E0EA38) verified alongside 0x40E0E814.
@@ -300,25 +385,85 @@ DISASM_WINDOWS: list[tuple[str, int, int]] = [
     ("11_EVF_Box_Queue_40F2CA00", 0x40F2CA00, 0x40F2CA78),
     ("11_EVF_Box_Match_40F2E804", 0x40F2E804, 0x40F2E894),
     ("11_EXIF_AFInfo2_406ED338", 0x406ED338, 0x406ED464),
+    ("Audit_160B94", 0x40160B94, 0x40160C34),
+    ("Audit_16116C", 0x4016116C, 0x401611B8),
+    ("Audit_161350", 0x40161350, 0x401613AC),
+    ("Audit_DB3F5C", 0x40DB3F5C, 0x40DB3FB8),
+    ("Audit_DB7708", 0x40DB7708, 0x40DB78C4),
+    ("Audit_DFF998", 0x40DFF998, 0x40DFFB20),
+    ("Audit_count_alt", 0x40E14A80, 0x40E14AD4),
+    ("Audit_history_copy", 0x40E16294, 0x40E16CF4),
+    ("Audit_servo_unit", 0x40E17018, 0x40E17038),
+    ("Audit_x25", 0x40E190EC, 0x40E191B8),
+    ("Audit_18B60", 0x40E18B60, 0x40E18C40),
+    ("Audit_db2a1c", 0x40DB2A1C, 0x40DB2A38),
+    ("Audit_opt_writer", 0x40E03B90, 0x40E03BCC),
+    ("Audit_a8_writer", 0x40E03670, 0x40E03698),
+    ("Audit_Bank1_bins", 0x40DFFF48, 0x40DFFFCC),
+    ("Audit_subject_call_a", 0x40E02868, 0x40E028A4),
+    ("Audit_subject_call_b", 0x40E06C10, 0x40E06C44),
+    ("Audit_self_pointer", 0x40E2B324, 0x40E2B460),
+    ("Audit_ctx", 0x40DFF928, 0x40DFF94C),
+    ("Audit_grid_setup", 0x40E1E3D0, 0x40E1EC70),
+    ("Audit_E1EC70", 0x40E1EC70, 0x40E1EEF0),
+    ("Audit_E20E70", 0x40E20E70, 0x40E20E9C),
+    ("Audit_E2C798", 0x40E2C798, 0x40E2C7C0),
+    ("Audit_E2CA9C", 0x40E2CA9C, 0x40E2CAE0),
+    ("Audit_E2CCF0", 0x40E2CCF0, 0x40E2CDA0),
+    ("Audit_E2D3C8", 0x40E2D3C8, 0x40E2D450),
+    ("Audit_E0DD18", 0x40E0DD18, 0x40E0DD2C),
+    ("Audit_E09630", 0x40E09630, 0x40E096B4),
+    ("Audit_E09A8C", 0x40E09A8C, 0x40E09AB4),
+    ("Audit_E09DD4", 0x40E09DD4, 0x40E09E28),
+    ("Audit_E0A3E8", 0x40E0A3E8, 0x40E0A79C),
+    ("Audit_E0AC80", 0x40E0AC80, 0x40E0AFA4),
+    ("Audit_E0B460", 0x40E0B460, 0x40E0B808),
+    ("Audit_E02028", 0x40E02028, 0x40E025C0),
+    ("Audit_E04F10", 0x40E04F10, 0x40E053B0),
+    ("Audit_E17628", 0x40E17628, 0x40E17640),
+    ("Audit_E0A110", 0x40E0A110, 0x40E0A164),
+    ("Audit_E10EBC", 0x40E10EBC, 0x40E10F80),
+    ("Audit_E11074", 0x40E11074, 0x40E11124),
+    ("Audit_E11210", 0x40E11210, 0x40E11334),
+    ("Audit_E11580", 0x40E11580, 0x40E115D8),
+    ("Audit_E119E8", 0x40E119E8, 0x40E11A50),
+    ("Audit_E12090", 0x40E12090, 0x40E12128),
+    ("Audit_E13DF0", 0x40E13DF0, 0x40E13F70),
+    ("Audit_E147F0", 0x40E147F0, 0x40E14830),
+    ("Audit_E14BDC", 0x40E14BDC, 0x40E14D40),
+    ("Audit_E16CF4", 0x40E16CF4, 0x40E16D0C),
+    ("Audit_E0F660", 0x40E0F660, 0x40E0F738),
+    ("Audit_E0E530", 0x40E0E530, 0x40E0E740),
+    ("Audit_E0E830", 0x40E0E830, 0x40E0E86C),
+    ("Audit_E0E944", 0x40E0E944, 0x40E0E9AC),
+    ("Audit_E10498", 0x40E10498, 0x40E10554),
+    ("Audit_E2B6C0", 0x40E2B6C0, 0x40E2B844),
+    ("Audit_DEDC88", 0x40DEDC88, 0x40DEDFBC),
+    ("Audit_DEE030", 0x40DEE030, 0x40DEE240),
+    ("Audit_DEF080", 0x40DEF080, 0x40DEF25C),
+    ("Audit_F2E6E0", 0x40F2E6E0, 0x40F2E804),
+    ("Audit_F2E894", 0x40F2E894, 0x40F2EAA0),
+    ("Audit_6ED464", 0x406ED464, 0x406ED4C4),
+    ("Audit_6EF578", 0x406EF578, 0x406EF5D0),
 ]
 
 UNTRACED_BOUNDARIES = [
     {
         "boundary_id": "B1_IPU_CNN_ACCELERATOR",
         "direction": "上游未完全追查 (跨核/NPU硬件边界)",
-        "interface": "Writes raw subject descriptors into 0xA037D68B8 (0x2B68 bytes) before ARM64 0x40DFF96C memcpy -> 0xA037D3D50.",
+        "interface": "Conditional copy from 0xA037D68B8 to 0xA037D3D50 at 0x40DFF990, producer untraced.",
         "what_is_unknown": "Neural network weights, internal confidence calibration, bounding-box smoothing/NMS inside the dedicated EXPEED 7 IPU/CNN subsystem.",
     },
     {
         "boundary_id": "B2_PDAF_CORRELATOR_ASIC_DSP",
         "direction": "上游未完全追查 (跨核/硬件PDAF相关器边界)",
-        "interface": "Populates raw Grid A defocus i32[493] ([0xA037D9650+0xE8]) and 3-bit hardware status u16[493] ([+0xF0], st=0..7) before ARM64 0x40E0A2C0.",
+        "interface": "Pointer alias required for 40E1ED54/58 (40E2B448). Direct status store at 40E1EEC4. Earlier producers untraced.",
         "what_is_unknown": "Sensor dual-pixel phase correlation kernel, SNR/contrast gating thresholds that assign st=0 vs st=1 vs st>=2, and micro-lens crosstalk compensation.",
     },
     {
         "boundary_id": "B3_EXTERNAL_LENS_MCU_PID",
         "direction": "下游未完全追查 (跨MCU/卡口总线边界)",
-        "interface": "Receives deduplicated focus drive packets dispatched by ARM64 0x40DEDC00 -> 0x40DEF1FC and returns encoder packets via the 1,000-slot DMA ring 0xA161E82C0 (0xA410 / 0x2A).",
+        "interface": "Indirect switch: op 3/4 -> 40DEF080, 10/12 -> 40DEF1FC. External transport untraced.",
         "what_is_unknown": "Internal lens MCU motor current PID loop, backlash compensation, STM/VCM/SWM deceleration profile, and FTZ protocol translator timing.",
     },
 ]
@@ -333,6 +478,8 @@ def u64_at(eg: bytes, va: int) -> int:
 
 
 def main() -> None:
+    if not __debug__:
+        raise RuntimeError("Run without -O to enable checks")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
         "--firmware",
@@ -374,7 +521,7 @@ def main() -> None:
     cave_slice = eg[0x40BC0000 - EG_BASE_VA : 0x40BC2000 - EG_BASE_VA]
     assert all(b == 0x00 for b in cave_slice), "Code cave 0x40BC0000..0x40BC2000 is not all-zero!"
 
-    # 2. Verify all 160+ exact machine words
+    # 2. Verify selected exact machine words
     mismatches = []
     verified_records = []
     by_subsys: dict[str, int] = {}
@@ -406,13 +553,14 @@ def main() -> None:
         extra_records.append(
             {"va": f"0x{va:08X}", "word": f"0x{actual:08X}", "disasm": dis, "subsystem": subsys, "note": note}
         )
+    assert [int(r["word"], 16) for r in extra_records] == [0x7114011f, 0x54ffef2d, 0xb9400028]
     # Explicitly assert 0x40E0EA38 compares against #0x500
     assert "#0x500" in extra_records[0]["disasm"], f"Expected #0x500 at 0x40E0EA38, got {extra_records[0]}"
 
-    # 3. Verify zero xrefs in [0xA04B80000..0xA04B89000) across entire EG image
+    # 3. Test only MOVZ/MOVK proximity and aligned 64-bit literal patterns in [0xA04B80000..0xA04B89000) across entire EG image
     text_len = 0x1500000
     xref_hits = []
-    for off in range(0, text_len - 16, 4):
+    for off in range(0, text_len, 4):
         w = struct.unpack_from("<I", eg, off)[0]
         if (w & 0xFFFFFFE0) == 0xF2C00140:
             rd = w & 31
@@ -427,11 +575,84 @@ def main() -> None:
                 addr = (0xA << 32) | (hi16 << 16) | lo16
                 if 0xA04B80000 <= addr < 0xA04B89000:
                     xref_hits.append((hex(addr), hex(EG_BASE_VA + off), "code"))
-    for off in range(0, len(eg) - 8, 4):
+    for off in range(0, len(eg) - 7, 4):
         q = struct.unpack_from("<Q", eg, off)[0]
         if 0xA04B80000 <= q < 0xA04B89000:
             xref_hits.append((hex(q), hex(EG_BASE_VA + off), "lit64"))
     assert not xref_hits, f"Unexpected xrefs in reserved BSS window: {xref_hits}"
+
+    # Startup copy 4016138C..13A8: source = image + descriptor[148].
+    source = u64_at(eg, 0x40168148)
+    assert (source, u64_at(eg, 0x40168128), u64_at(eg, 0x40168150) + data_off) == (
+        0x4B13000, EG_BASE_VA, data_va)
+    pointer_checks = {
+        0x40E2B448: 0xF8286A73, 0x40E1EC78: 0xF8696A6F, 0x40E1ECB8: 0x8B1101EF,
+        0x40E03BC0: 0xF9004688, 0x40E0368C: 0xF9005660,
+    }
+    for address, expected in pointer_checks.items():
+        assert u32_at(eg, address) == expected, hex(address)
+    tables = {}
+    for va, expected in (
+        (0xA029EA130, (0x40DEDFC4, 0x40DEDFC4, 0x40DEDFC4, 0x40DEE058, 0x40DEE058,
+                       0x40DEE0F8, 0x40DEE128, 0x40DEE180, 0x40DEE070, 0x40DEE1B0,
+                       0x40DEE000, 0x40DEE1E0, 0x40DEE000, 0x40DEE210, 0x40DEE0A0)),
+        (0xA029EB000, (0x40E0AE3C, 0x40E0AE3C, 0x40E0AE4C, 0x40E0AE5C, 0x40E0AE6C)),
+    ):
+        offset = source + va - data_va
+        entries = struct.unpack_from(f"<{len(expected)}Q", eg, offset)
+        assert entries == expected
+        tables[hex(va)] = dict(eg_offset=hex(offset), targets=list(map(hex, entries)))
+    # Count direct B / BL encodings only. No inference of runtime reachability.
+    refs = {hex(va): [] for va in (0x40E12090, 0x40E12128, 0x40E15E58, 0x40E10498, 0x40DEDC00)}
+    for i, (word,) in enumerate(struct.iter_unpack("<I", eg[:0x14E7000])):
+        if word >> 26 in (5, 37):
+            site = EG_BASE_VA + 4*i
+            target = site + 4*((word & 0x1FFFFFF) - (word & 0x2000000))
+            if hex(target) in refs:
+                refs[hex(target)].append(hex(site))
+    assert refs["0x40e15e58"] == ["0x40e10f20", "0x40e110b0", "0x40e1123c", "0x40e112f4"]
+    assert refs["0x40e12090"] == [] and refs["0x40e12128"] == []
+    # ADR / ADRP+ADD / MOVZ+MOVK constant forms for the window-table function (presence scan only).
+    indirect = {"0x40e12090": [], "0x40e12128": []}
+    code_words = struct.unpack_from(f"<{0x14E7000 // 4}I", eg, 0)
+    for i, w in enumerate(code_words):
+        pc = EG_BASE_VA + 4 * i
+        if (w & 0x1F000000) == 0x10000000:
+            imm = ((w >> 29) & 3) | (((w >> 5) & 0x7FFFF) << 2)
+            if imm & (1 << 20):
+                imm -= 1 << 21
+            if w & 0x80000000:
+                rd, page = w & 31, (pc & ~0xFFF) + (imm << 12)
+                for j in range(1, 6):
+                    if i + j >= len(code_words):
+                        break
+                    w2 = code_words[i + j]
+                    if (w2 & 0xFFC00000) == 0x91000000 and ((w2 >> 5) & 31) == rd:
+                        tgt = hex(page + ((w2 >> 10) & 0xFFF))
+                        if tgt in indirect:
+                            indirect[tgt].append(hex(pc))
+                        break
+            elif hex(pc + imm) in indirect:
+                indirect[hex(pc + imm)].append(hex(pc))
+        elif (w & 0x7FE00000) == 0x52800000:
+            rd, lo = w & 31, (w >> 5) & 0xFFFF
+            for j in range(1, 8):
+                if i + j >= len(code_words):
+                    break
+                w2 = code_words[i + j]
+                if (w2 & 0x7FE0001F) == (0x72A00000 | rd):
+                    tgt = hex((((w2 >> 5) & 0xFFFF) << 16) | lo)
+                    if tgt in indirect:
+                        indirect[tgt].append(hex(pc))
+                    break
+    assert all(not v for v in indirect.values()), indirect
+    # Aligned 64-bit literal pointer scan across entire EG image for 0x40E12090 / 0x40E12128.
+    lit64_win = {"0x40e12090": [], "0x40e12128": []}
+    for off in range(0, len(eg) - 7, 4):
+        q = struct.unpack_from("<Q", eg, off)[0]
+        if q in (0x40E12090, 0x40E12128):
+            lit64_win[hex(q)].append(hex(EG_BASE_VA + off))
+    assert all(not v for v in lit64_win.values()), lit64_win
 
     # 4. Export human-auditable disassembly proof text
     proof_lines = [
@@ -441,6 +662,9 @@ def main() -> None:
         f"# Verified Exact Machine Words: {len(VERIFIED_WORDS)} (+ {len(EXTRA_CHECKS)} extra assertions)",
         "",
     ]
+    descriptor = {hex(a): hex(u64_at(eg, 0x40168000+a))
+                  for a in (0xc8, 0xd0, 0xd8, 0x128, 0x148, 0x150)}
+    proof_lines += ["0x40168000: " + json.dumps(descriptor), json.dumps(tables), json.dumps(refs), ""]
     total_proof_insns = 0
     for title, s_va, e_va in DISASM_WINDOWS:
         proof_lines.append(f"=== {title} (0x{s_va:08X}..0x{e_va:08X}) ===")
@@ -462,11 +686,17 @@ def main() -> None:
             "eg_base_va": f"0x{EG_BASE_VA:08X}",
             "eg_bytes": EG_BYTES,
         },
+        "pointer_checks": {hex(k): hex(v) for k, v in pointer_checks.items()},
+        "boot_descriptor": descriptor,
+        "jump_tables": tables,
+        "direct_b_bl_only": refs,
+        "adr_adrp_movz_forms": indirect,
+        "lit64_window_fn_forms": lit64_win,
         "segments": {
             "data_va_range": f"[0x{data_va:09X}..0x{data_va + data_sz:09X})",
             "bss_va_range": f"[0x{bss_va:09X}..0x{bss_va + bss_sz:09X})",
             "bss_mmu_attr": "0xC (RW cached, boot-zeroed)",
-            "reserved_telemetry_bss": "[0xA04B88000..0xA04B883FF] (0 xrefs in 81.8 MB EG image)",
+            "reserved_telemetry_bss": "[0xA04B88000..0xA04B883FF] (no hits for two scanned patterns, indirect use unknown)",
             "code_cave_8k": "[0x40BC0000..0x40BC1FFF] (8,192 bytes all 0x00)",
         },
         "verification_summary": {
@@ -476,6 +706,7 @@ def main() -> None:
             "disasm_proof_instructions": total_proof_insns,
             "subsystem_word_counts": by_subsys,
         },
+        "annotation_scope": "Names and interpretations are not verified by word equality.",
         "key_constants": {
             "live_view_eval_threshold_w": "0x780 (1920)",
             "portrait_eye_height_gate": "0xC0 (192)",
@@ -498,7 +729,7 @@ def main() -> None:
             "bird_latch_timer_raw_ticks": "0x2DC6C0 (3,000,000 raw ticks; time unit untraced)",
             "lens_dma_ring_slots": 1000,
             "lens_dma_slot_bytes": "0x2A (42)",
-            "exif_afinfo2_tag": "0x00B7 (80-byte zero-init, 8256x5504 full-frame coords)",
+            "exif_afinfo2_tag": "0x00B7 (80-byte zero-init, layout and final clear conditional)",
         },
         "untraced_hardware_boundaries": UNTRACED_BOUNDARIES,
         "extra_checks": extra_records,
@@ -510,7 +741,7 @@ def main() -> None:
 
     print(
         f"[PASS] Verified {len(VERIFIED_WORDS)} exact ARM64 machine words + "
-        f"{len(EXTRA_CHECKS)} extra assertions across {len(by_subsys)} subsystems."
+        f"{len(EXTRA_CHECKS)} extra assertions, 5 pointer checks, 2 jump tables and indirect-form scans across {len(by_subsys)} subsystems."
     )
     print(f"[PASS] Exported {total_proof_insns} Capstone instructions -> {proof_path}")
     print(f"[PASS] Exported structured digest -> {digest_path}")

@@ -1,6 +1,6 @@
 # Nikon Z8 / EXPEED 7 自动对焦机理研究与只读影子遥测工具集
 
-**简体中文（项目门户与索引）** · [English Overview](README.en.md) · [问题图谱与归因总账](global_conclusions/Nikon_Z8_AF_Phenomena_and_Attribution_Ledger.md) · [C 3.11 对焦逻辑拆解手册](global_conclusions/Nikon_Z8_EXPEED7_AF_Logic_Reference.md) · [E7AT v5.3 构建与解码指南](firmware_telemetry/README_v53_Build_Guide.md)
+**简体中文（项目门户与索引）** · [English Overview](README.en.md) · [问题图谱与归因总账 (`v1.2`)](global_conclusions/Nikon_Z8_AF_Phenomena_and_Attribution_Ledger.md) · [C 3.11 对焦逻辑拆解手册 (`v1.1`)](global_conclusions/Nikon_Z8_EXPEED7_AF_Logic_Reference.md) · [独立对抗审查记录](global_conclusions/Nikon_Z8_AF_Adversarial_Review.md) · [E7AT v5.3 构建与解码指南](firmware_telemetry/README_v53_Build_Guide.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 使用尼康 Z8 及同代 EXPEED 7 机身拍鸟的摄影师，常会遇到两类令人费解的对焦现象：一是静态栖鸟在高速快门与绿框稳锁鸟眼的情况下，连拍原片放大到 100% 仍每隔几张就出现轻微脱焦，而官方 NX Studio 却将每张都标为“合焦成功”；二是隔着前景细枝拍鸟时，取景器里依然套着鸟眼或鸟头识别框，焦平面却死死咬在树枝上不肯退回鸟身。
 
-本项目在不改动相机任何原厂对焦控制逻辑的前提下，结合 **Z8 官方 `C 3.11` 固件 ARM64 三点逆向**（`198` 条精确机器码与 `3` 条附加断言自动核验）、**多代 100% 只读“对焦黑匣子”影子遥测固件**（`E7AT v3` 至 `v5.3`，仅借用 `.NEF / .JPG` 中恒零空白 `AFInfo2[12..59]` 元数据区），以及横跨室内二维/三维双向手动扫焦（MF）光学真值台与户外野生鸟类/哺乳动物实战的 **七阶段实测数据**（累计原始采集 `19,280` 张、清洗入库约 `17,770` 张 `.NEF / .JPG`），系统拆解了 EXPEED 7 静态拍照自动对焦引擎（`mode == 3`）的真实工作流与核心现象成因。
+本项目在不改动相机任何原厂对焦控制逻辑的前提下，结合 **Z8 官方 `C 3.11` 固件 ARM64 逆向与独立对抗复核**（`281` 条精确机器字、`3` 条附加断言、`5` 项指针字、两张跳转表与间接引用扫描自动核验，以及 `28` 组 Unicorn 原指令回放）、**多代 100% 只读“对焦黑匣子”影子遥测固件**（`E7AT v3` 至 `v5.3`，仅借用 `.NEF / .JPG` 中恒零空白 `AFInfo2[12..59]` 元数据区），以及横跨室内二维/三维双向手动扫焦（MF）光学真值台与户外野生鸟类/哺乳动物实战的 **七阶段实测数据**（累计原始采集 `19,280` 张、清洗入库约 `17,770` 张 `.NEF / .JPG`），系统拆解了 EXPEED 7 静态拍照自动对焦引擎（`mode == 3`）的真实工作流与核心现象成因。
 
 > [!IMPORTANT]
 > **零专有固件声明与证据纪律**
@@ -28,20 +28,22 @@
 
 | 入口 | 推荐读者 | 核心内容与看点 |
 | :--- | :--- | :--- |
-| **[核心文档一：问题现象图谱与归因演进总账](global_conclusions/Nikon_Z8_AF_Phenomena_and_Attribution_Ledger.md)** | 尼康摄影师、评测作者、项目维护者 | 以平实语言梳理历代实拍中 **9 大可复现对焦现象（P1 至 P9）** 与 **3 大已证伪常见误判（M1 至 M3）**，附精炼实拍对比图谱、四代归因推翻与重构时间线、基于最新固件逻辑的通俗解释及当下实拍应对手法 |
-| **[核心文档二：Z8 / EXPEED 7 (`C 3.11`) 自动对焦逻辑拆解手册](global_conclusions/Nikon_Z8_EXPEED7_AF_Logic_Reference.md)** | 固件逆向工程师、遥测与算法研究者 | 完整拆解 `C 3.11` 拍照对焦引擎 **11 个子系统** 的 ARM64 控制流、结构体偏移、双层 `29x17` 相位网格（`Grid A / Grid B`）、`col_span` 三档空间选点伪代码、64 槽自适应时域环、光圈分档死区、跨核黑盒边界（B1/B2/B3）及可复现 `198` 条机器码自动校验脚本 |
+| **[核心文档一：问题现象图谱与归因演进总账 (`v1.2`)](global_conclusions/Nikon_Z8_AF_Phenomena_and_Attribution_Ledger.md)** | 尼康摄影师、评测作者、项目维护者 | 以平实语言梳理历代实拍中 **9 大可复现对焦现象（P1 至 P9）** 与 **3 大已证伪常见误判（M1 至 M3）**，附实拍对比图谱、五轮归因推翻与重构时间线、经 `C 3.11` 复核更正的通俗解释、可证伪条件表及当下实拍应对手法 |
+| **[核心文档二：Z8 / EXPEED 7 (`C 3.11`) 自动对焦逻辑拆解手册 (`v1.1`)](global_conclusions/Nikon_Z8_EXPEED7_AF_Logic_Reference.md)** | 固件逆向工程师、遥测与算法研究者 | 拆解 `C 3.11` 拍照对焦引擎 **11 个子系统** 的 ARM64 控制流、结构体偏移、双层 `29x17` 相位网格（`Grid A / Grid B`）、`col_span` 三档空间选点伪代码与回放对照、双路目标换算、时域历史与条件平均、`u16[P30+2]` 双档死区（`#0x500/#0xF00`）、操作码跳表派发、跨核边界（B1/B2/B3）、第 13 节[独立对抗审查](global_conclusions/Nikon_Z8_AF_Adversarial_Review.md)处置记录及 `281` 机器字校验 + `28` 组 Unicorn 回放脚本 |
 | **[最新工具：`E7AT v5.3` (`Ver.04.35`) 只读影子固件构建与解码指南](firmware_telemetry/README_v53_Build_Guide.md)** | 希望本地构建观测固件、跑仿真或解码自己实拍照片的开发者与鸟友 | 详述最新 `04.35`（`schema_version = 8`，`ver = 0x08/0x88`）四槽位纯空间零滞后影子锦标赛原理、零专有固件本地确定性构建步骤、295 条存储指令静态审计 + 9 场景 AArch64 仿真自检、`.NEF / .JPG` 零依赖解码与无损回退原厂指南 |
 
 ---
 
 ## 核心发现与四代认知演进速览
 
-![最新 C 3.11 三档空间选点架构示意图与四代认知演进路线](global_conclusions/figures/atlas_fig3_mechanism_diagram_and_hypothesis_timeline.png)
+![v1.0 历史示意：C 3.11 三档空间选点架构示意图与认知演进路线](global_conclusions/figures/atlas_fig3_mechanism_diagram_and_hypothesis_timeline.png)
 
-1. **`col_span` 三档空间选点与窄框极值整流 `[全链路指令事实 + 直接观测]`**  
-   最新反汇编查明 `0x40E0A2C0` 空间聚合器按候选相位列跨度 `col_span` 执行三档分流：`<= 4` 列走纯最近优先 **`MIN`**（单格噪声即可胜出）、`== 5` 列走 **`0x40E0B048` 两格成对抱团聚类**、`>= 6` 列走 **`0x40E0B280` `P33` 聚类**。在 `Wide-L / Wide-C1 / Wide-C2 / Auto-Area` 下，紧缩鸟眼框（约 `216 px`）因 `50%` 交叠与 `> 0 px` 入选规则被扩至 `2.74` 倍水平包络并落入 `<= 4` 列纯 `MIN` 档，实测即使在**完全平整的二维 A4 打印鸟照**（`n = 153`）上仍出现系统性单向近飘（`P05 / P50 / P95 = [+3.3, +18.3, +41.7]` 步、极值 `+104.3` 步，`60.8%` 帧偏出 `±15` 步且 `0.0%` 落在 `-15` 步远侧），而同靶 `Single-Point` 单点参考中位仅 `+3.3` 步。
-2. **`Single-Point`（单点）与四种主体识别区域的架构分流 `[全链路指令事实 + 受控统计推断]`**  
-   只有 `Single-Point`（`0x40E02028`）直读经 `3x1` 水平中位数预平滑的 `Grid B` 单格且不做多格 `MIN`；四种主体框模式一旦识别框激活，外层大框仅作为激活围栏，底层全部汇入同一未池化 `Grid A` 子框路径。
+> **图注（`v1.1` 复核限定）**：上图保留为 `v1.0` 历史示意。经[独立对抗审查](global_conclusions/Nikon_Z8_AF_Adversarial_Review.md)与 Unicorn 原指令回放复核，三档（`col_span >= 6`）取排序第 `N // 3` 项作种子后从索引 `0` 起对容差 `tol` 内所有格求均值（并非无条件丢弃前 1/3），仅在近侧格不多于 `N // 3` 且超出容差时才被排除；完整更正见手册 `v1.1` 第 2 节与第 13 节。
+
+1. **`col_span` 三档空间选点与窄框极值整流 `[全链路指令事实 + 受控统计推断 + 直接观测]`**  
+   反汇编与原指令回放核实 `0x40E0A2C0` 空间聚合器按候选相位列跨度 `col_span` 执行三档分流：`<= 4` 列对通过 `st <= 1` 状态检查的格取有符号最小值 **`MIN`**（在 `500PF + FTZ` 实测中对应最近候选 `[受控统计推断]`）、`== 5` 列走 **`0x40E0B048` 两格成对抱团聚类**、`>= 6` 列走 **`0x40E0B280` `P33` 种子加容差均值**。精细网格（`is_fine2x == 1`）下紧缩鸟眼框（约 `216 px`）因 `50%` 交叠与 `> 0 px` 入选规则扩至 `2.74` 倍水平包络并多落入 `<= 4` 列一档，实测即使在**完全平整的二维 A4 打印鸟照**（`n = 153`）上仍出现系统性单向近飘（`P05 / P50 / P95 = [+3.3, +18.3, +41.7]` 步、极值 `+104.3` 步，`60.8%` 帧偏出 `±15` 步且 `0.0%` 落在 `-15` 步远侧），而同靶 `Single-Point` 单点参考中位仅 `+3.3` 步。
+2. **`Single-Point`（单点）与四种主体识别区域的实测差异及软件路径 `[直接观测 + 全链路指令事实 + 未标定假说/待证]`**  
+   `[直接观测]` 研究 2.2 五区域受控对照（`197NCZ_8`，`663` 帧）显示，`Wide-L / Wide-C1 / Wide-C2 / Auto-Area` 在鸟眼框锁定后表现一致、均出现单向近飘，而 `Single-Point` 紧贴光学真值。`[全链路指令事实]` 单点路径 `0x40E02028` 读取 `Grid B`、不执行子框多格 `MIN`，且在 `u32[x_opt + 0x10] == 2` 分支（门控位 `u8[0xA037DBF50 + 0xB38]` 打开时）可用更接近 `[0xA037D9650 + 0x0C]` 的邻域聚类均值（成员接受 `st <= 2`）替换中心格。`[未标定假说/待证]` 相机菜单项与底层分支的逐项映射尚未追查完毕。
 3. **透明科研自纠：已正式撤回研究 1.0 五项早期误判，并重构“纯鸟胸归因” `[直接观测 + 受控统计推断]`**  
    研究 1.0 曾提出的 `1 步 = 5.14 µm / 18.9 步景深`、`±2.9 步超窄死区`、`零时域滤波`、`5 至 7 Hz 自激极限环` 与 `对称加死区阻尼补丁` 均已在研究 2.0 通过自动化统计门禁（`empirical_audit_gate.py`）与双向 MF 真值正式推翻并撤回；早期将紧缩眼框近飘全归因于“凸出鸟胸”的单一解释，也已在第五阶段纯平二维靶与第七阶段完整 `col_span` 逆向中重构为软件选点、边缘低对比伪峰、闭环失焦方差放大与局部三维景深叠加模型（完整演进见 [问题图谱总账](global_conclusions/Nikon_Z8_AF_Phenomena_and_Attribution_Ledger.md)）。
 4. **当下实拍即可落地的建议 `[直接观测 + 受控统计推断]`**  
@@ -86,10 +88,15 @@ python firmware_telemetry/af_telemetry_decode.py /path/to/DCIM/204NCZ_8 \
 d49f07715cd7fadebf9aad56c669e80fc00c12ff3ef14b5807de59db1a094183  Z_8_0435.bin
 ```
 
-同时，如需独立复核核心文档二引用的 `198` 条 `C 3.11` ARM64 机器码与跨核边界摘要，可运行只读校验脚本：
+同时，如需独立复核核心文档二（`v1.1`）引用的 `281` 个 `C 3.11` ARM64 机器字、跳转表、间接引用扫描与 `28` 组 Unicorn 原指令回放（回放另需 `unicorn==2.1.4`），可运行只读校验脚本：
 
 ```bash
 python global_conclusions/scripts/verify_nikon_z8_af_architecture.py \
+  --firmware /path/to/Z_8_0311.bin \
+  --toolkit /path/to/NikonFirmwarePatch-v0.5.1
+
+# [可选] Unicorn 原指令回放 28 组合成用例
+python -B global_conclusions/scripts/replay_z8_af311.py \
   --firmware /path/to/Z_8_0311.bin \
   --toolkit /path/to/NikonFirmwarePatch-v0.5.1
 ```
@@ -104,12 +111,13 @@ python global_conclusions/scripts/verify_nikon_z8_af_architecture.py \
 .
 ├── README.md                                  # 项目门户与核心入口索引（本文件）
 ├── README.en.md                               # English Project Portal & Quick-Start Index
-├── global_conclusions/                        # [长期维护中枢] 两大核心文档、图谱与 198 条机器码校验套件
-│   ├── Nikon_Z8_AF_Phenomena_and_Attribution_Ledger.md   # 核心文档一：问题现象图谱与归因演进总账
-│   ├── Nikon_Z8_EXPEED7_AF_Logic_Reference.md            # 核心文档二：C 3.11 自动对焦逻辑技术参考手册
-│   ├── figures/                                          # atlas_fig1..3 全局机理与实证对比图谱
-│   ├── data/                                             # 2,365 条 Capstone 反汇编文本与 198 词 JSON 摘要
-│   └── scripts/verify_nikon_z8_af_architecture.py        # 只读 ARM64 机器码自动化核验脚本
+├── global_conclusions/                        # [长期维护中枢] 两大核心文档、对抗审查、图谱与 281 字校验/回放套件
+│   ├── Nikon_Z8_AF_Phenomena_and_Attribution_Ledger.md   # 核心文档一：问题现象图谱与归因演进总账 (v1.2)
+│   ├── Nikon_Z8_EXPEED7_AF_Logic_Reference.md            # 核心文档二：C 3.11 自动对焦逻辑技术参考手册 (v1.1)
+│   ├── Nikon_Z8_AF_Adversarial_Review.md                 # 针对 v1.0 的独立对抗审查与反证记录
+│   ├── figures/                                          # atlas_fig1..3 全局机理与实证对比图谱 (fig3 仅作 v1.0 示意)
+│   ├── data/                                             # 7,446 条 Capstone 反汇编文本、281 字摘要、28 组回放与门禁报告
+│   └── scripts/                                          # verify_nikon_z8_af_architecture.py 与 replay_z8_af311.py
 ├── firmware_telemetry/                        # 历代与最新只读遥测固件构建器、解码器、仿真测试与纯文本审计清单
 │   ├── README_v53_Build_Guide.md              # 最新 E7AT v5.3 (04.35) 构建、仿真与解码完整说明
 │   ├── af_telemetry_v53_build.py              # [最新] Z8 C 3.11 -> 04.35 (E7AT v5.3 四槽位影子锦标赛)
