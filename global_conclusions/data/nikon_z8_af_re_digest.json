@@ -51,6 +51,93 @@
         "0x40e0ae5c",
         "0x40e0ae6c"
       ]
+    },
+    "0xa029ea880": {
+      "eg_offset": "0x4cf5880",
+      "targets": [
+        "0x40dfffcc",
+        "0x40e00020",
+        "0x40e00020",
+        "0x40e00020",
+        "0x40e00020",
+        "0x40e0059c",
+        "0x40e00024",
+        "0x40e005c8",
+        "0x40e005ec"
+      ]
+    },
+    "0xa029ea8c8": {
+      "eg_offset": "0x4cf58c8",
+      "targets": [
+        "0x40e0044c",
+        "0x40e0030c",
+        "0x40e0030c",
+        "0x40e00508",
+        "0x40e0053c",
+        "0x40e0053c",
+        "0x40e00498",
+        "0x40e00498"
+      ]
+    },
+    "0xa029eb478": {
+      "eg_offset": "0x4cf6478",
+      "targets": [
+        "0x40e131f0",
+        "0x40e131f0",
+        "0x40e131f0",
+        "0x40e131f0",
+        "0x40e132dc",
+        "0x40e132f4",
+        "0x40e131fc",
+        "0x40e1330c"
+      ]
+    }
+  },
+  "u32_mapper_tables": {
+    "0xa029ebf40": {
+      "eg_offset": "0x4cf6f40",
+      "values": [
+        1,
+        2,
+        4,
+        3
+      ]
+    },
+    "0xa029eb170": {
+      "eg_offset": "0x4cf6170",
+      "values": [
+        1,
+        2,
+        3,
+        8,
+        6,
+        0,
+        0,
+        0,
+        0,
+        9,
+        4,
+        5
+      ]
+    },
+    "0xa029eb1a0": {
+      "eg_offset": "0x4cf61a0",
+      "values": [
+        7,
+        0,
+        1,
+        2,
+        3,
+        8,
+        6,
+        0,
+        0,
+        0,
+        0,
+        9,
+        4,
+        5
+      ]
     }
   },
   "direct_b_bl_only": {
@@ -97,20 +184,20 @@
     "code_cave_8k": "[0x40BC0000..0x40BC1FFF] (8,192 bytes all 0x00)"
   },
   "verification_summary": {
-    "verified_exact_words": 281,
+    "verified_exact_words": 350,
     "extra_assertions": 3,
-    "disasm_proof_windows": 105,
-    "disasm_proof_instructions": 7446,
+    "disasm_proof_windows": 125,
+    "disasm_proof_instructions": 10311,
     "subsystem_word_counts": {
-      "01_boot_runner": 14,
-      "02_config_xopt": 28,
-      "03_dual_grid": 26,
+      "01_boot_runner": 18,
+      "02_config_xopt": 35,
+      "03_dual_grid": 30,
       "04_ipu_arbitration": 35,
-      "05_spatial_tiers": 41,
-      "06_fallback_modes": 21,
-      "07_cand_poly": 19,
-      "08_temporal_ring": 25,
-      "09_deadband_servo": 22,
+      "05_spatial_tiers": 47,
+      "06_fallback_modes": 32,
+      "07_cand_poly": 35,
+      "08_temporal_ring": 45,
+      "09_deadband_servo": 23,
       "10_dma_dedup": 21,
       "11_evf_exif": 29
     }
@@ -2157,6 +2244,489 @@
       "disasm": "mov w9, #0x2040",
       "subsystem": "11_evf_exif",
       "note": "mov w9, #0x2040 (mode 4 width)"
+    },
+    {
+      "va": "0x40E0DD30",
+      "word": "0x51000408",
+      "disasm": "sub w8, w0, #1",
+      "subsystem": "02_config_xopt",
+      "note": "0x40E0DD30 sub w8, w0, #1 (mapper for x_opt+0x10 via 0xA029EBF40)"
+    },
+    {
+      "va": "0x40E0DD4C",
+      "word": "0xB868D920",
+      "disasm": "ldr w0, [x9, w8, sxtw #2]",
+      "subsystem": "02_config_xopt",
+      "note": "0x40E0DD30 ldr w0, [0xA029EBF40, w8, sxtw #2]"
+    },
+    {
+      "va": "0x40E190F0",
+      "word": "0x91013261",
+      "disasm": "add x1, x19, #0x4c",
+      "subsystem": "02_config_xopt",
+      "note": "add x1, x19, #0x4c (substruct passed to 0x40E19F60)"
+    },
+    {
+      "va": "0x40E190F4",
+      "word": "0x9400039B",
+      "disasm": "bl #0x40e19f60",
+      "subsystem": "02_config_xopt",
+      "note": "bl 0x40E19F60 (populate x19_sub+0x4C incl. +2 field)"
+    },
+    {
+      "va": "0x40E1A228",
+      "word": "0x79000429",
+      "disasm": "strh w9, [x1, #2]",
+      "subsystem": "02_config_xopt",
+      "note": "strh w9, [x1, #2] (write u16[x19_sub+0x4E] from [*x20+0x6BC])"
+    },
+    {
+      "va": "0x40E1A284",
+      "word": "0x79000429",
+      "disasm": "strh w9, [x1, #2]",
+      "subsystem": "02_config_xopt",
+      "note": "strh w9, [x1, #2] (write u16[x19_sub+0x4E] from [*x20+0x6BA])"
+    },
+    {
+      "va": "0x40E1A2D4",
+      "word": "0x79000429",
+      "disasm": "strh w9, [x1, #2]",
+      "subsystem": "02_config_xopt",
+      "note": "strh w9, [x1, #2] (write u16[x19_sub+0x4E] fallback 0xA037DF400 / 0x80)"
+    },
+    {
+      "va": "0x40E2CD68",
+      "word": "0x8B0A0262",
+      "disasm": "add x2, x19, x10",
+      "subsystem": "01_boot_runner",
+      "note": "Pass Candidate A ptr master+0x8B18C as x2 to 0x40DFF928"
+    },
+    {
+      "va": "0x40E2CD84",
+      "word": "0x8B0A0263",
+      "disasm": "add x3, x19, x10",
+      "subsystem": "01_boot_runner",
+      "note": "Pass Candidate B ptr master+0x8B1E0 as x3 to 0x40DFF928"
+    },
+    {
+      "va": "0x40E2D3B0",
+      "word": "0x97FE2BED",
+      "disasm": "bl #0x40db8364",
+      "subsystem": "01_boot_runner",
+      "note": "bl 0x40DB8364 (compute second conversion input w0)"
+    },
+    {
+      "va": "0x40E2D3C4",
+      "word": "0xB8286A60",
+      "disasm": "str w0, [x19, x8]",
+      "subsystem": "01_boot_runner",
+      "note": "str w0, [master, #0x8B188] ([x21+0x10] second input to 0x40E15E58)"
+    },
+    {
+      "va": "0x40E1FC7C",
+      "word": "0x9ACB0DAB",
+      "disasm": "sdiv x11, x13, x11",
+      "subsystem": "03_dual_grid",
+      "note": "Grid B spatial neighbor-pooling sdiv mean in 0x40E1E340"
+    },
+    {
+      "va": "0x40E1FC94",
+      "word": "0xB900058B",
+      "disasm": "str w11, [x12, #4]",
+      "subsystem": "03_dual_grid",
+      "note": "Store pooled Grid B cell value -> [slot + 4 + 4*(29*r+c)]"
+    },
+    {
+      "va": "0x40E20B50",
+      "word": "0xD2880688",
+      "disasm": "mov x8, #0x4034",
+      "subsystem": "03_dual_grid",
+      "note": "0x40E20B50 Grid B 20-slot frame-sequence lookup base 0xA037F4034"
+    },
+    {
+      "va": "0x40E20B74",
+      "word": "0xB96ECD09",
+      "disasm": "ldr w9, [x8, #0x2ecc]",
+      "subsystem": "03_dual_grid",
+      "note": "Compare frame seq at Grid B slot 1 [0xA037F4034 + 0x2ECC]"
+    },
+    {
+      "va": "0x40DFFE60",
+      "word": "0x5286400B",
+      "disasm": "mov w11, #0x3200",
+      "subsystem": "05_spatial_tiers",
+      "note": "Bank-1 global scene depth bin width floor 0x3200 (12,800)"
+    },
+    {
+      "va": "0x40DFFF64",
+      "word": "0xB90109CD",
+      "disasm": "str w13, [x14, #0x108]",
+      "subsystem": "05_spatial_tiers",
+      "note": "Store scene depth bin threshold -> [0xA037D9650 + 0x108 + 4*k]"
+    },
+    {
+      "va": "0x40DFFF98",
+      "word": "0x390001A9",
+      "disasm": "strb w9, [x13]",
+      "subsystem": "05_spatial_tiers",
+      "note": "Store clamped scene depth bin count N_bins (1..7) -> s8[0xA037D94DC]"
+    },
+    {
+      "va": "0x40DFFFC8",
+      "word": "0xD61F0120",
+      "disasm": "br x9",
+      "subsystem": "06_fallback_modes",
+      "note": "Stage-1 area_14 switch br x9 via 0xA029EA880"
+    },
+    {
+      "va": "0x40E00308",
+      "word": "0xD61F0120",
+      "disasm": "br x9",
+      "subsystem": "06_fallback_modes",
+      "note": "Stage-2 spatial mode switch br x9 via 0xA029EA8C8"
+    },
+    {
+      "va": "0x40E0045C",
+      "word": "0x940006F3",
+      "disasm": "bl #0x40e02028",
+      "subsystem": "06_fallback_modes",
+      "note": "Stage-2 index 0 calls Single-Point 0x40E02028"
+    },
+    {
+      "va": "0x40E00548",
+      "word": "0x9400085C",
+      "disasm": "bl #0x40e026b8",
+      "subsystem": "06_fallback_modes",
+      "note": "Stage-2 index 4/5 (or gated index 3) calls 0x40E026B8"
+    },
+    {
+      "va": "0x40E00D14",
+      "word": "0x94001751",
+      "disasm": "bl #0x40e06a58",
+      "subsystem": "06_fallback_modes",
+      "note": "Stage-2 index 3 main path (via 0x40E006C0) calls 0x40E06A58"
+    },
+    {
+      "va": "0x40E06C3C",
+      "word": "0x94000907",
+      "disasm": "bl #0x40e09058",
+      "subsystem": "06_fallback_modes",
+      "note": "0x40E06A58 calls subject arbitrator 0x40E09058 when fine2x & gates pass"
+    },
+    {
+      "va": "0x40E02894",
+      "word": "0x940019F1",
+      "disasm": "bl #0x40e09058",
+      "subsystem": "06_fallback_modes",
+      "note": "0x40E026B8 calls subject arbitrator 0x40E09058 when [+0x178]==0 & fine2x pass"
+    },
+    {
+      "va": "0x40E028C8",
+      "word": "0x94001DE4",
+      "disasm": "bl #0x40e0a058",
+      "subsystem": "06_fallback_modes",
+      "note": "0x40E026B8 falls back to Zone/Area solver 0x40E0A058 when 0xA037D9440==0x7FFF"
+    },
+    {
+      "va": "0x40E175A8",
+      "word": "0xF81F0FFE",
+      "disasm": "str x30, [sp, #-0x10]!",
+      "subsystem": "06_fallback_modes",
+      "note": "0x40E175A8 prologue: project committed target/vel into ref_0C d_raw"
+    },
+    {
+      "va": "0x40E1760C",
+      "word": "0x97FE80BB",
+      "disasm": "bl #0x40db78f8",
+      "subsystem": "06_fallback_modes",
+      "note": "0x40E175A8 calls inverse poly 0x40DB78F8 on predicted step residual"
+    },
+    {
+      "va": "0x40E17618",
+      "word": "0x1B097D00",
+      "disasm": "mul w0, w8, w9",
+      "subsystem": "06_fallback_modes",
+      "note": "0x40E175A8 multiplies inverse poly output by -1000 -> [0xA037D9650+0x0C]"
+    },
+    {
+      "va": "0x40E10688",
+      "word": "0xA904D729",
+      "disasm": "stp x9, x21, [x25, #0x48]",
+      "subsystem": "07_cand_poly",
+      "note": "Store [x25+0x48]=x19_sub+4 and [x25+0x50]=master+0x8B178"
+    },
+    {
+      "va": "0x40E1068C",
+      "word": "0xA903AB20",
+      "disasm": "stp x0, x10, [x25, #0x38]",
+      "subsystem": "07_cand_poly",
+      "note": "Store [x25+0x40]=x19_sub+0x4C (same struct as P30 and [F350+0x20])"
+    },
+    {
+      "va": "0x40E107AC",
+      "word": "0x79C00529",
+      "disasm": "ldrsh w9, [x9, #2]",
+      "subsystem": "07_cand_poly",
+      "note": "Active load of i16[[0xA037DBCD0+0x40]+2] (i16[x19_sub+0x4E]) in 0x40E105F0"
+    },
+    {
+      "va": "0x40E10890",
+      "word": "0x710B555F",
+      "disasm": "cmp w10, #0x2d5",
+      "subsystem": "07_cand_poly",
+      "note": "Active #0x2D5 threshold check on u16[x19_sub+0x4E] for u8[0xA037DBCD0+3]"
+    },
+    {
+      "va": "0x40E10AD8",
+      "word": "0xB9000F2C",
+      "disasm": "str w12, [x25, #0xc]",
+      "subsystem": "07_cand_poly",
+      "note": "Store [0xA037DBCD0+0x0C] (from 0x40DB2A38() table) passed at [sp+0x168] to 0x40E121A8"
+    },
+    {
+      "va": "0x40E10B38",
+      "word": "0x54001C40",
+      "disasm": "b.eq #0x40e10ec0",
+      "subsystem": "07_cand_poly",
+      "note": "Skip 0x40E10B44..0x40E10EBC when [x_opt+0x18]==1 (before reading a3_motion)"
+    },
+    {
+      "va": "0x40E10B3C",
+      "word": "0xB9404D09",
+      "disasm": "ldr w9, [x8, #0x4c]",
+      "subsystem": "07_cand_poly",
+      "note": "Load a3 Subject Motion [x_opt+0x4C] when [x_opt+0x18]!=1"
+    },
+    {
+      "va": "0x40E10B40",
+      "word": "0x35001C09",
+      "disasm": "cbnz w9, #0x40e10ec0",
+      "subsystem": "07_cand_poly",
+      "note": "cbnz a3_motion -> 0x40E10EC0 (Erratic skips 0x40E10B44..0x40E10EBC)"
+    },
+    {
+      "va": "0x40E10EE8",
+      "word": "0x910052B6",
+      "disasm": "add x22, x21, #0x14",
+      "subsystem": "07_cand_poly",
+      "note": "Select Candidate A struct [x21+0x14] (master+0x8B18C)"
+    },
+    {
+      "va": "0x40E10EF4",
+      "word": "0xB9401120",
+      "disasm": "ldr w0, [x9, #0x10]",
+      "subsystem": "07_cand_poly",
+      "note": "Load w0 = [x21+0x10] (master+0x8B188) for 0x40E15E58"
+    },
+    {
+      "va": "0x40E112B0",
+      "word": "0x9101A2B8",
+      "disasm": "add x24, x21, #0x68",
+      "subsystem": "07_cand_poly",
+      "note": "Fallback to Candidate B struct [x21+0x68] (master+0x8B1E0)"
+    },
+    {
+      "va": "0x40DB8364",
+      "word": "0x79400008",
+      "disasm": "ldrh w8, [x0]",
+      "subsystem": "07_cand_poly",
+      "note": "0x40DB8364 prologue: compute off-axis r^2 weighted term for [master+0x8B188]"
+    },
+    {
+      "va": "0x40E12244",
+      "word": "0xF90012EC",
+      "disasm": "str x12, [x23, #0x20]",
+      "subsystem": "08_temporal_ring",
+      "note": "Store [0xA037DF350+0x20] = x19_sub+0x4C (proves identity with P30)"
+    },
+    {
+      "va": "0x40E12638",
+      "word": "0xF90CD3BC",
+      "disasm": "str x28, [x29, #0x19a0]",
+      "subsystem": "08_temporal_ring",
+      "note": "Store 64-bit frame validity bitmask x28 -> u64[U+0x19A0]"
+    },
+    {
+      "va": "0x40E131A4",
+      "word": "0x39412109",
+      "disasm": "ldrb w9, [x8, #0x48]",
+      "subsystem": "08_temporal_ring",
+      "note": "Load a3 Blocked Shot AF Response u8[x_opt+0x48] (0..4)"
+    },
+    {
+      "va": "0x40E131EC",
+      "word": "0xD61F0140",
+      "disasm": "br x10",
+      "subsystem": "08_temporal_ring",
+      "note": "Switch on area_14 via 0xA029EB478 for a3 hold threshold"
+    },
+    {
+      "va": "0x40E131F8",
+      "word": "0x7941B535",
+      "disasm": "ldrh w21, [x9, #0xda]",
+      "subsystem": "08_temporal_ring",
+      "note": "Load a3 hold threshold w21 = u16[cfg + 0xDA + 2*a3]"
+    },
+    {
+      "va": "0x40E1346C",
+      "word": "0x6B8B22BF",
+      "disasm": "cmp w21, w11, asr #8",
+      "subsystem": "08_temporal_ring",
+      "note": "Compare a3 hold threshold w21 vs elapsed occlusion timer u16[U+0x1988]"
+    },
+    {
+      "va": "0x40E134A0",
+      "word": "0x382B6954",
+      "disasm": "strb w20, [x10, x11]",
+      "subsystem": "08_temporal_ring",
+      "note": "Store occlusion hold-active flag -> u8[U+0x19BC]"
+    },
+    {
+      "va": "0x40E13534",
+      "word": "0x39000189",
+      "disasm": "strb w9, [x12]",
+      "subsystem": "08_temporal_ring",
+      "note": "Write current-cycle staging byte u8[U+0xB00] (shifted to U+0xB38 on commit)"
+    },
+    {
+      "va": "0x40E13F68",
+      "word": "0xF94CD157",
+      "disasm": "ldr x23, [x10, #0x19a0]",
+      "subsystem": "08_temporal_ring",
+      "note": "Load 64-bit validity bitmask x23 = u64[U+0x19A0] in 0x40E13DF0"
+    },
+    {
+      "va": "0x40E14800",
+      "word": "0x4E31B800",
+      "disasm": "addv b0, v0.16b",
+      "subsystem": "08_temporal_ring",
+      "note": "NEON addv b0, v0.16b -> w28 = popcount64(x23)"
+    },
+    {
+      "va": "0x40E14BFC",
+      "word": "0x3900031C",
+      "disasm": "strb w28, [x24]",
+      "subsystem": "08_temporal_ring",
+      "note": "Write work-block counter byte u8[U+0x1920] = low8(w28) (popcount64(x23))"
+    },
+    {
+      "va": "0x40E14D18",
+      "word": "0x3900030C",
+      "disasm": "strb w12, [x24]",
+      "subsystem": "08_temporal_ring",
+      "note": "Overwrite u8[U+0x1920] = 1 on 0x40E14D10 abort path"
+    },
+    {
+      "va": "0x40E14D9C",
+      "word": "0x3900030C",
+      "disasm": "strb w12, [x24]",
+      "subsystem": "08_temporal_ring",
+      "note": "Write u8[U+0x1920] = 1 on direct fallback ONLY when [x_opt+0x18]==1 and byte>=2"
+    },
+    {
+      "va": "0x40E0F6D8",
+      "word": "0xF9001B4A",
+      "disasm": "str x10, [x26, #0x30]",
+      "subsystem": "09_deadband_servo",
+      "note": "Store P30 [0xA037DBA50+0x30] = x19_sub+0x4C (same struct as [DBCD0+0x40])"
+    },
+    {
+      "va": "0x40DFFD20",
+      "word": "0x32007BEE",
+      "disasm": "mov w14, #0x7fffffff",
+      "subsystem": "05_spatial_tiers",
+      "note": "Init max w14 = 0x7FFFFFFF before 7-bin Grid B scan"
+    },
+    {
+      "va": "0x40DFFE58",
+      "word": "0x71001D9F",
+      "disasm": "cmp w12, #7",
+      "subsystem": "05_spatial_tiers",
+      "note": "Unsigned cmp w12, #7 (negative span+1 selects 7 via csel hi)"
+    },
+    {
+      "va": "0x40DFFE64",
+      "word": "0x1AC9094A",
+      "disasm": "udiv w10, w10, w9",
+      "subsystem": "05_spatial_tiers",
+      "note": "udiv w10, w10, w9 (unsigned bin step width)"
+    },
+    {
+      "va": "0x40DB76C8",
+      "word": "0x37F80415",
+      "disasm": "tbnz w21, #0x1f, #0x40db7748",
+      "subsystem": "07_cand_poly",
+      "note": "tbnz w21, #0x1f -> 0x40DB7748 (skip [x2] store & return 0 if [x0+8]<0)"
+    },
+    {
+      "va": "0x40DB77AC",
+      "word": "0xB9000260",
+      "disasm": "str w0, [x19]",
+      "subsystem": "07_cand_poly",
+      "note": "0x40DB76B0 output write site 1: str w0, [x19]"
+    },
+    {
+      "va": "0x40DB77E4",
+      "word": "0xB9000260",
+      "disasm": "str w0, [x19]",
+      "subsystem": "07_cand_poly",
+      "note": "0x40DB76B0 output write site 2: str w0, [x19]"
+    },
+    {
+      "va": "0x40E15EF8",
+      "word": "0x29017FFF",
+      "disasm": "stp wzr, wzr, [sp, #8]",
+      "subsystem": "07_cand_poly",
+      "note": "Pre-zero both conversion stack slots stp wzr, wzr, [sp, #8]"
+    },
+    {
+      "va": "0x40E13EE0",
+      "word": "0x54000301",
+      "disasm": "b.ne #0x40e13f40",
+      "subsystem": "08_temporal_ring",
+      "note": "b.ne 0x40E13F40 (else 0x40E13EFC backfills U+0x1900.. from U+0x193C..)"
+    },
+    {
+      "va": "0x40E1433C",
+      "word": "0x52832409",
+      "disasm": "mov w9, #0x1920",
+      "subsystem": "08_temporal_ring",
+      "note": "mov w9, #0x1920 (u8[U+0xB00]!=0 branch offset for U+0x1920)"
+    },
+    {
+      "va": "0x40E143BC",
+      "word": "0x0D000120",
+      "disasm": "st1 {v0.b}[0], [x9]",
+      "subsystem": "08_temporal_ring",
+      "note": "st1 {v0.b}[0], [x9] (write popcount byte to U+0x1920 on u8[U+0xB00]!=0 branch)"
+    },
+    {
+      "va": "0x40E14810",
+      "word": "0x36001380",
+      "disasm": "tbz w0, #0, #0x40e14a80",
+      "subsystem": "08_temporal_ring",
+      "note": "tbz w0, #0 -> 0x40E14A80 (skip 0x40E119E8 when u8[0xA037DBED0] bit0==0)"
+    },
+    {
+      "va": "0x40E14ACC",
+      "word": "0x320003F5",
+      "disasm": "mov w21, #1",
+      "subsystem": "08_temporal_ring",
+      "note": "mov w21, #1 (window cap = 1 while w28 keeps popcount64)"
+    },
+    {
+      "va": "0x40E14D80",
+      "word": "0xB940014C",
+      "disasm": "ldr w12, [x10]",
+      "subsystem": "08_temporal_ring",
+      "note": "Load [x_opt+0x18] before 0x40E14D9C direct-fallback clamp"
+    },
+    {
+      "va": "0x40E14D88",
+      "word": "0x540000C1",
+      "disasm": "b.ne #0x40e14da0",
+      "subsystem": "08_temporal_ring",
+      "note": "b.ne 0x40E14DA0 (skip u8[U+0x1920]=1 clamp when [x_opt+0x18]!=1)"
     }
   ]
 }

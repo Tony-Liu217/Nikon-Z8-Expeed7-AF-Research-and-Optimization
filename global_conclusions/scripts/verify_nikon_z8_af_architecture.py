@@ -330,6 +330,77 @@ VERIFIED_WORDS: list[tuple[int, int, str, str]] = [
     (0x40F2E7B0, 0x3900035F, "11_evf_exif", "strb wzr, [x26] (layout flag cleared, mode 2)"),
     (0x40F2E994, 0x5282B008, "11_evf_exif", "mov w8, #0x1580 (mode 4 height)"),
     (0x40F2E998, 0x52840809, "11_evf_exif", "mov w9, #0x2040 (mode 4 width)"),
+    # v1.2 Track B targeted deep-dive additions (P0/P1/P2; annotation only, equality proves presence).
+    (0x40E0DD30, 0x51000408, "02_config_xopt", "0x40E0DD30 sub w8, w0, #1 (mapper for x_opt+0x10 via 0xA029EBF40)"),
+    (0x40E0DD4C, 0xB868D920, "02_config_xopt", "0x40E0DD30 ldr w0, [0xA029EBF40, w8, sxtw #2]"),
+    (0x40E190F0, 0x91013261, "02_config_xopt", "add x1, x19, #0x4c (substruct passed to 0x40E19F60)"),
+    (0x40E190F4, 0x9400039B, "02_config_xopt", "bl 0x40E19F60 (populate x19_sub+0x4C incl. +2 field)"),
+    (0x40E1A228, 0x79000429, "02_config_xopt", "strh w9, [x1, #2] (write u16[x19_sub+0x4E] from [*x20+0x6BC])"),
+    (0x40E1A284, 0x79000429, "02_config_xopt", "strh w9, [x1, #2] (write u16[x19_sub+0x4E] from [*x20+0x6BA])"),
+    (0x40E1A2D4, 0x79000429, "02_config_xopt", "strh w9, [x1, #2] (write u16[x19_sub+0x4E] fallback 0xA037DF400 / 0x80)"),
+    (0x40E2CD68, 0x8B0A0262, "01_boot_runner", "Pass Candidate A ptr master+0x8B18C as x2 to 0x40DFF928"),
+    (0x40E2CD84, 0x8B0A0263, "01_boot_runner", "Pass Candidate B ptr master+0x8B1E0 as x3 to 0x40DFF928"),
+    (0x40E2D3B0, 0x97FE2BED, "01_boot_runner", "bl 0x40DB8364 (compute second conversion input w0)"),
+    (0x40E2D3C4, 0xB8286A60, "01_boot_runner", "str w0, [master, #0x8B188] ([x21+0x10] second input to 0x40E15E58)"),
+    (0x40E1FC7C, 0x9ACB0DAB, "03_dual_grid", "Grid B spatial neighbor-pooling sdiv mean in 0x40E1E340"),
+    (0x40E1FC94, 0xB900058B, "03_dual_grid", "Store pooled Grid B cell value -> [slot + 4 + 4*(29*r+c)]"),
+    (0x40E20B50, 0xD2880688, "03_dual_grid", "0x40E20B50 Grid B 20-slot frame-sequence lookup base 0xA037F4034"),
+    (0x40E20B74, 0xB96ECD09, "03_dual_grid", "Compare frame seq at Grid B slot 1 [0xA037F4034 + 0x2ECC]"),
+    (0x40DFFE60, 0x5286400B, "05_spatial_tiers", "Bank-1 global scene depth bin width floor 0x3200 (12,800)"),
+    (0x40DFFF64, 0xB90109CD, "05_spatial_tiers", "Store scene depth bin threshold -> [0xA037D9650 + 0x108 + 4*k]"),
+    (0x40DFFF98, 0x390001A9, "05_spatial_tiers", "Store clamped scene depth bin count N_bins (1..7) -> s8[0xA037D94DC]"),
+    (0x40DFFFC8, 0xD61F0120, "06_fallback_modes", "Stage-1 area_14 switch br x9 via 0xA029EA880"),
+    (0x40E00308, 0xD61F0120, "06_fallback_modes", "Stage-2 spatial mode switch br x9 via 0xA029EA8C8"),
+    (0x40E0045C, 0x940006F3, "06_fallback_modes", "Stage-2 index 0 calls Single-Point 0x40E02028"),
+    (0x40E00548, 0x9400085C, "06_fallback_modes", "Stage-2 index 4/5 (or gated index 3) calls 0x40E026B8"),
+    (0x40E00D14, 0x94001751, "06_fallback_modes", "Stage-2 index 3 main path (via 0x40E006C0) calls 0x40E06A58"),
+    (0x40E06C3C, 0x94000907, "06_fallback_modes", "0x40E06A58 calls subject arbitrator 0x40E09058 when fine2x & gates pass"),
+    (0x40E02894, 0x940019F1, "06_fallback_modes", "0x40E026B8 calls subject arbitrator 0x40E09058 when [+0x178]==0 & fine2x pass"),
+    (0x40E028C8, 0x94001DE4, "06_fallback_modes", "0x40E026B8 falls back to Zone/Area solver 0x40E0A058 when 0xA037D9440==0x7FFF"),
+    (0x40E175A8, 0xF81F0FFE, "06_fallback_modes", "0x40E175A8 prologue: project committed target/vel into ref_0C d_raw"),
+    (0x40E1760C, 0x97FE80BB, "06_fallback_modes", "0x40E175A8 calls inverse poly 0x40DB78F8 on predicted step residual"),
+    (0x40E17618, 0x1B097D00, "06_fallback_modes", "0x40E175A8 multiplies inverse poly output by -1000 -> [0xA037D9650+0x0C]"),
+    (0x40E10688, 0xA904D729, "07_cand_poly", "Store [x25+0x48]=x19_sub+4 and [x25+0x50]=master+0x8B178"),
+    (0x40E1068C, 0xA903AB20, "07_cand_poly", "Store [x25+0x40]=x19_sub+0x4C (same struct as P30 and [F350+0x20])"),
+    (0x40E107AC, 0x79C00529, "07_cand_poly", "Active load of i16[[0xA037DBCD0+0x40]+2] (i16[x19_sub+0x4E]) in 0x40E105F0"),
+    (0x40E10890, 0x710B555F, "07_cand_poly", "Active #0x2D5 threshold check on u16[x19_sub+0x4E] for u8[0xA037DBCD0+3]"),
+    (0x40E10AD8, 0xB9000F2C, "07_cand_poly", "Store [0xA037DBCD0+0x0C] (from 0x40DB2A38() table) passed at [sp+0x168] to 0x40E121A8"),
+    (0x40E10B38, 0x54001C40, "07_cand_poly", "Skip 0x40E10B44..0x40E10EBC when [x_opt+0x18]==1 (before reading a3_motion)"),
+    (0x40E10B3C, 0xB9404D09, "07_cand_poly", "Load a3 Subject Motion [x_opt+0x4C] when [x_opt+0x18]!=1"),
+    (0x40E10B40, 0x35001C09, "07_cand_poly", "cbnz a3_motion -> 0x40E10EC0 (Erratic skips 0x40E10B44..0x40E10EBC)"),
+    (0x40E10EE8, 0x910052B6, "07_cand_poly", "Select Candidate A struct [x21+0x14] (master+0x8B18C)"),
+    (0x40E10EF4, 0xB9401120, "07_cand_poly", "Load w0 = [x21+0x10] (master+0x8B188) for 0x40E15E58"),
+    (0x40E112B0, 0x9101A2B8, "07_cand_poly", "Fallback to Candidate B struct [x21+0x68] (master+0x8B1E0)"),
+    (0x40DB8364, 0x79400008, "07_cand_poly", "0x40DB8364 prologue: compute off-axis r^2 weighted term for [master+0x8B188]"),
+    (0x40E12244, 0xF90012EC, "08_temporal_ring", "Store [0xA037DF350+0x20] = x19_sub+0x4C (proves identity with P30)"),
+    (0x40E12638, 0xF90CD3BC, "08_temporal_ring", "Store 64-bit frame validity bitmask x28 -> u64[U+0x19A0]"),
+    (0x40E131A4, 0x39412109, "08_temporal_ring", "Load a3 Blocked Shot AF Response u8[x_opt+0x48] (0..4)"),
+    (0x40E131EC, 0xD61F0140, "08_temporal_ring", "Switch on area_14 via 0xA029EB478 for a3 hold threshold"),
+    (0x40E131F8, 0x7941B535, "08_temporal_ring", "Load a3 hold threshold w21 = u16[cfg + 0xDA + 2*a3]"),
+    (0x40E1346C, 0x6B8B22BF, "08_temporal_ring", "Compare a3 hold threshold w21 vs elapsed occlusion timer u16[U+0x1988]"),
+    (0x40E134A0, 0x382B6954, "08_temporal_ring", "Store occlusion hold-active flag -> u8[U+0x19BC]"),
+    (0x40E13534, 0x39000189, "08_temporal_ring", "Write current-cycle staging byte u8[U+0xB00] (shifted to U+0xB38 on commit)"),
+    (0x40E13F68, 0xF94CD157, "08_temporal_ring", "Load 64-bit validity bitmask x23 = u64[U+0x19A0] in 0x40E13DF0"),
+    (0x40E14800, 0x4E31B800, "08_temporal_ring", "NEON addv b0, v0.16b -> w28 = popcount64(x23)"),
+    (0x40E14BFC, 0x3900031C, "08_temporal_ring", "Write work-block counter byte u8[U+0x1920] = low8(w28) (popcount64(x23))"),
+    (0x40E14D18, 0x3900030C, "08_temporal_ring", "Overwrite u8[U+0x1920] = 1 on 0x40E14D10 abort path"),
+    (0x40E14D9C, 0x3900030C, "08_temporal_ring", "Write u8[U+0x1920] = 1 on direct fallback ONLY when [x_opt+0x18]==1 and byte>=2"),
+    (0x40E0F6D8, 0xF9001B4A, "09_deadband_servo", "Store P30 [0xA037DBA50+0x30] = x19_sub+0x4C (same struct as [DBCD0+0x40])"),
+    # v1.3 review_af_v12 independent re-verification additions (annotation only; equality proves presence).
+    (0x40DFFD20, 0x32007BEE, "05_spatial_tiers", "Init max w14 = 0x7FFFFFFF before 7-bin Grid B scan"),
+    (0x40DFFE58, 0x71001D9F, "05_spatial_tiers", "Unsigned cmp w12, #7 (negative span+1 selects 7 via csel hi)"),
+    (0x40DFFE64, 0x1AC9094A, "05_spatial_tiers", "udiv w10, w10, w9 (unsigned bin step width)"),
+    (0x40DB76C8, 0x37F80415, "07_cand_poly", "tbnz w21, #0x1f -> 0x40DB7748 (skip [x2] store & return 0 if [x0+8]<0)"),
+    (0x40DB77AC, 0xB9000260, "07_cand_poly", "0x40DB76B0 output write site 1: str w0, [x19]"),
+    (0x40DB77E4, 0xB9000260, "07_cand_poly", "0x40DB76B0 output write site 2: str w0, [x19]"),
+    (0x40E15EF8, 0x29017FFF, "07_cand_poly", "Pre-zero both conversion stack slots stp wzr, wzr, [sp, #8]"),
+    (0x40E13EE0, 0x54000301, "08_temporal_ring", "b.ne 0x40E13F40 (else 0x40E13EFC backfills U+0x1900.. from U+0x193C..)"),
+    (0x40E1433C, 0x52832409, "08_temporal_ring", "mov w9, #0x1920 (u8[U+0xB00]!=0 branch offset for U+0x1920)"),
+    (0x40E143BC, 0x0D000120, "08_temporal_ring", "st1 {v0.b}[0], [x9] (write popcount byte to U+0x1920 on u8[U+0xB00]!=0 branch)"),
+    (0x40E14810, 0x36001380, "08_temporal_ring", "tbz w0, #0 -> 0x40E14A80 (skip 0x40E119E8 when u8[0xA037DBED0] bit0==0)"),
+    (0x40E14ACC, 0x320003F5, "08_temporal_ring", "mov w21, #1 (window cap = 1 while w28 keeps popcount64)"),
+    (0x40E14D80, 0xB940014C, "08_temporal_ring", "Load [x_opt+0x18] before 0x40E14D9C direct-fallback clamp"),
+    (0x40E14D88, 0x540000C1, "08_temporal_ring", "b.ne 0x40E14DA0 (skip u8[U+0x1920]=1 clamp when [x_opt+0x18]!=1)"),
 ]
 
 # Extra deadband #0x500 branch word (0x40E0EA38) verified alongside 0x40E0E814.
@@ -445,6 +516,26 @@ DISASM_WINDOWS: list[tuple[str, int, int]] = [
     ("Audit_F2E894", 0x40F2E894, 0x40F2EAA0),
     ("Audit_6ED464", 0x406ED464, 0x406ED4C4),
     ("Audit_6EF578", 0x406EF578, 0x406EF5D0),
+    ("TrackB_Bank1_7Bin_AreaDispatch_40DFFCF4", 0x40DFFCF4, 0x40E00604),
+    ("TrackB_W23_3_Call6A58_40E00D04", 0x40E00D04, 0x40E00D24),
+    ("TrackB_SubjectGate_40E026B8", 0x40E026B8, 0x40E028E0),
+    ("TrackB_SubjectGate_6A58_40E06C10", 0x40E06C10, 0x40E06C54),
+    ("TrackB_ModeAreaMappers_40E0DD18", 0x40E0DD18, 0x40E0DDD0),
+    ("TrackB_CandAB_FGate_a3Motion_40E105F0", 0x40E105F0, 0x40E10B50),
+    ("TrackB_TemporalMask_40E121E0", 0x40E121E0, 0x40E12648),
+    ("TrackB_a3Occ_B00_40E13198", 0x40E13198, 0x40E13548),
+    ("TrackB_Popcount_Entry_40E13F58", 0x40E13F58, 0x40E13FA0),
+    ("TrackB_Popcount_AltBranch_40E14330", 0x40E14330, 0x40E143F4),
+    ("TrackB_Popcount_WinCap_40E14800", 0x40E14800, 0x40E14BF0),
+    ("TrackB_Popcount_1920_40E14BF0", 0x40E14BF0, 0x40E14DB0),
+    ("TrackB_WinCap_Alt_40E15D1C", 0x40E15D1C, 0x40E15D44),
+    ("TrackB_Reset_1920_40E16F90", 0x40E16F90, 0x40E16FCC),
+    ("TrackB_Ref0C_Proj_40E175A8", 0x40E175A8, 0x40E17640),
+    ("TrackB_Sub4C_Writer_40E19F60", 0x40E19F60, 0x40E1A310),
+    ("TrackB_GridB_SpatialPool_40E1F950", 0x40E1F950, 0x40E1FCA0),
+    ("TrackB_GridB_SeqLookup_40E20B50", 0x40E20B50, 0x40E20C00),
+    ("TrackB_SecondConv_Call_40E2D270", 0x40E2D270, 0x40E2D430),
+    ("TrackB_OffAxis_R2_40DB8364", 0x40DB8364, 0x40DB8534),
 ]
 
 UNTRACED_BOUNDARIES = [
@@ -597,11 +688,27 @@ def main() -> None:
                        0x40DEE0F8, 0x40DEE128, 0x40DEE180, 0x40DEE070, 0x40DEE1B0,
                        0x40DEE000, 0x40DEE1E0, 0x40DEE000, 0x40DEE210, 0x40DEE0A0)),
         (0xA029EB000, (0x40E0AE3C, 0x40E0AE3C, 0x40E0AE4C, 0x40E0AE5C, 0x40E0AE6C)),
+        (0xA029EA880, (0x40DFFFCC, 0x40E00020, 0x40E00020, 0x40E00020, 0x40E00020,
+                       0x40E0059C, 0x40E00024, 0x40E005C8, 0x40E005EC)),
+        (0xA029EA8C8, (0x40E0044C, 0x40E0030C, 0x40E0030C, 0x40E00508,
+                       0x40E0053C, 0x40E0053C, 0x40E00498, 0x40E00498)),
+        (0xA029EB478, (0x40E131F0, 0x40E131F0, 0x40E131F0, 0x40E131F0,
+                       0x40E132DC, 0x40E132F4, 0x40E131FC, 0x40E1330C)),
     ):
         offset = source + va - data_va
         entries = struct.unpack_from(f"<{len(expected)}Q", eg, offset)
         assert entries == expected
         tables[hex(va)] = dict(eg_offset=hex(offset), targets=list(map(hex, entries)))
+    u32_tables = {}
+    for va, expected in (
+        (0xA029EBF40, (1, 2, 4, 3)),
+        (0xA029EB170, (1, 2, 3, 8, 6, 0, 0, 0, 0, 9, 4, 5)),
+        (0xA029EB1A0, (7, 0, 1, 2, 3, 8, 6, 0, 0, 0, 0, 9, 4, 5)),
+    ):
+        offset = source + va - data_va
+        entries = struct.unpack_from(f"<{len(expected)}I", eg, offset)
+        assert entries == expected
+        u32_tables[hex(va)] = dict(eg_offset=hex(offset), values=list(entries))
     # Count direct B / BL encodings only. No inference of runtime reachability.
     refs = {hex(va): [] for va in (0x40E12090, 0x40E12128, 0x40E15E58, 0x40E10498, 0x40DEDC00)}
     for i, (word,) in enumerate(struct.iter_unpack("<I", eg[:0x14E7000])):
@@ -664,7 +771,7 @@ def main() -> None:
     ]
     descriptor = {hex(a): hex(u64_at(eg, 0x40168000+a))
                   for a in (0xc8, 0xd0, 0xd8, 0x128, 0x148, 0x150)}
-    proof_lines += ["0x40168000: " + json.dumps(descriptor), json.dumps(tables), json.dumps(refs), ""]
+    proof_lines += ["0x40168000: " + json.dumps(descriptor), json.dumps(tables), json.dumps(u32_tables), json.dumps(refs), ""]
     total_proof_insns = 0
     for title, s_va, e_va in DISASM_WINDOWS:
         proof_lines.append(f"=== {title} (0x{s_va:08X}..0x{e_va:08X}) ===")
@@ -689,6 +796,7 @@ def main() -> None:
         "pointer_checks": {hex(k): hex(v) for k, v in pointer_checks.items()},
         "boot_descriptor": descriptor,
         "jump_tables": tables,
+        "u32_mapper_tables": u32_tables,
         "direct_b_bl_only": refs,
         "adr_adrp_movz_forms": indirect,
         "lit64_window_fn_forms": lit64_win,
@@ -741,7 +849,8 @@ def main() -> None:
 
     print(
         f"[PASS] Verified {len(VERIFIED_WORDS)} exact ARM64 machine words + "
-        f"{len(EXTRA_CHECKS)} extra assertions, 5 pointer checks, 2 jump tables and indirect-form scans across {len(by_subsys)} subsystems."
+        f"{len(EXTRA_CHECKS)} extra assertions, 5 pointer checks, {len(tables)} jump tables, "
+        f"{len(u32_tables)} u32 mapper tables and indirect-form scans across {len(by_subsys)} subsystems."
     )
     print(f"[PASS] Exported {total_proof_insns} Capstone instructions -> {proof_path}")
     print(f"[PASS] Exported structured digest -> {digest_path}")

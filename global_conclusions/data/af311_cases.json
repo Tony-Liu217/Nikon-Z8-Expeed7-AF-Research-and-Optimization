@@ -1,6 +1,6 @@
 {
   "sha256": "d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96",
-  "passed": 28,
+  "passed": 47,
   "cases": [
     {
       "case": "min",
@@ -768,6 +768,276 @@
         0,
         0
       ]
+    },
+    {
+      "case": "mapper_dd30",
+      "inputs": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "observed": [
+        0,
+        1,
+        2,
+        4,
+        3,
+        0
+      ]
+    },
+    {
+      "case": "mapper_dd60",
+      "inputs": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "observed": [
+        0,
+        0,
+        1,
+        2,
+        3,
+        8,
+        6,
+        0,
+        0,
+        0,
+        0,
+        9,
+        4,
+        5,
+        0
+      ]
+    },
+    {
+      "case": "ref_0c_proj",
+      "inputs": [
+        0,
+        1002,
+        1000,
+        108
+      ],
+      "observed": -512000
+    },
+    {
+      "case": "ref_0c_proj",
+      "inputs": [
+        64,
+        1002,
+        1000,
+        108
+      ],
+      "observed": -1024000
+    },
+    {
+      "case": "ref_0c_proj",
+      "inputs": [
+        0,
+        2147483647,
+        1000,
+        108
+      ],
+      "observed": 0
+    },
+    {
+      "case": "gridb_seq_lookup",
+      "inputs": [
+        1000,
+        1005,
+        1019
+      ],
+      "observed": [
+        0,
+        5,
+        19
+      ]
+    },
+    {
+      "case": "bank1_scene_bins",
+      "inputs": [
+        "empty",
+        []
+      ],
+      "observed": [
+        1,
+        [
+          2147483647
+        ]
+      ]
+    },
+    {
+      "case": "bank1_scene_bins",
+      "inputs": [
+        "single_underflow",
+        [
+          50000
+        ]
+      ],
+      "observed": [
+        7,
+        [
+          -1840693128,
+          2147483647
+        ]
+      ]
+    },
+    {
+      "case": "bank1_scene_bins",
+      "inputs": [
+        "two_inverted",
+        [
+          0,
+          50000
+        ]
+      ],
+      "observed": [
+        7,
+        [
+          613609613,
+          -1840678844,
+          2147483647
+        ]
+      ]
+    },
+    {
+      "case": "bank1_scene_bins",
+      "inputs": [
+        "multi_ordered",
+        [
+          0,
+          10000,
+          20000,
+          30000,
+          50000
+        ]
+      ],
+      "observed": [
+        4,
+        [
+          22800,
+          35600,
+          48400,
+          2147483647
+        ]
+      ]
+    },
+    {
+      "case": "db76b0_slot_write",
+      "inputs": [
+        -1,
+        2
+      ],
+      "observed": [
+        0,
+        123456
+      ]
+    },
+    {
+      "case": "db76b0_slot_write",
+      "inputs": [
+        256,
+        2
+      ],
+      "observed": [
+        1,
+        2
+      ]
+    },
+    {
+      "case": "a3_occ_hold",
+      "inputs": [
+        0,
+        0,
+        25
+      ],
+      "observed": [
+        10,
+        1
+      ]
+    },
+    {
+      "case": "a3_occ_hold",
+      "inputs": [
+        2,
+        0,
+        25
+      ],
+      "observed": [
+        30,
+        0
+      ]
+    },
+    {
+      "case": "a3_occ_hold",
+      "inputs": [
+        4,
+        1,
+        35
+      ],
+      "observed": [
+        30,
+        1
+      ]
+    },
+    {
+      "case": "popcount_1920",
+      "inputs": [
+        "normal_4bit",
+        1,
+        45
+      ],
+      "observed": [
+        4,
+        1030
+      ]
+    },
+    {
+      "case": "popcount_1920",
+      "inputs": [
+        "abort_overwrite",
+        1,
+        45
+      ],
+      "observed": [
+        1,
+        1000
+      ]
+    },
+    {
+      "case": "popcount_1920",
+      "inputs": [
+        "opt0_flag0_direct",
+        0,
+        45
+      ],
+      "observed": [
+        4,
+        1000
+      ]
+    },
+    {
+      "case": "popcount_1920_backfill",
+      "inputs": [
+        2,
+        7
+      ],
+      "observed": 7
     }
   ]
 }

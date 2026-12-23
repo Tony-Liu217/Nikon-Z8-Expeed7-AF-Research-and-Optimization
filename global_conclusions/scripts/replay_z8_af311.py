@@ -46,7 +46,7 @@ uc.mem_map(BASE, 0x14e7000, UC_PROT_READ | UC_PROT_EXEC)
 uc.mem_write(BASE, eg[:0x14e7000])
 uc.mem_map(data_base, size, UC_PROT_READ)
 uc.mem_write(data_base, eg[data_off:data_off + size])
-uc.mem_map(0xA03750000, 0xb0000)
+uc.mem_map(0xA03750000, 0xe0000)
 uc.mem_map(RAM, 0x100000)
 cases = []
 
@@ -167,5 +167,126 @@ for mode, mask_index, expected in [(0, 0, [77, 0, 0]), (1, 0, [0, 8000, 14]),
     run(0x406ed39c, {8: 0x1a19, 19: RAM, 21: out, 22: record+0x1a18,
                      23: mask_index, 24: record}, 0x406ed494)
     check('afinfo2', [mode, mask_index], [get(out+k, 'H')[0] for k in (10, 62, 66)], expected)
+
+# Track B (v1.2): focus-mode & area-family mappers (0x40E0DD30 / 0x40E0DD60).
+check('mapper_dd30', list(range(6)), [run(0x40e0dd30, {0: k}) for k in range(6)],
+      [0, 1, 2, 4, 3, 0])
+check('mapper_dd60', list(range(15)), [run(0x40e0dd60, {0: k}) for k in range(15)],
+      [0, 0, 1, 2, 3, 8, 6, 0, 0, 0, 0, 9, 4, 5, 0])
+
+# Track B (v1.2): Single-Point trajectory reference projection 0x40E175A8 -> [CTX+0x0C].
+inv_desc = RAM + 0x12000
+put(inv_desc, '4i', 0, 0, 256, 0)
+for v_q8, t_com, h_cur, t_cur, expected in [
+    (0, 1002, 1000, 108, -512000),
+    (64, 1002, 1000, 108, -1024000),
+    (0, INVALID, 1000, 108, 0),
+]:
+    put(UNIT + 0x1940, '3i', v_q8, t_com, 100)
+    raw_u32 = run(0x40e175a8, {0: 0, 1: t_cur, 2: h_cur, 3: inv_desc})
+    val = struct.unpack('<i', struct.pack('<I', raw_u32))[0]
+    check('ref_0c_proj', [v_q8, t_com, h_cur, t_cur], val, expected)
+
+# Track B (v1.2): Grid B 20-slot frame-sequence lookup 0x40E20B50 (0xA037F4034).
+gridb_base = 0xA037F4034
+for slot in range(20):
+    put(gridb_base + slot * 0x2ecc, 'I', 1000 + slot)
+check('gridb_seq_lookup', [1000, 1005, 1019],
+      [run(0x40e20b50, {0: k}) for k in (1000, 1005, 1019)], [0, 5, 19])
+
+# Track B / v1.3: Bank-1 7-bin Grid B scan from real init 0x40DFFCF4..0x40DFFF9C.
+gb_val, gb_st, opt_b, base19_b = [RAM + off for off in (0x20000, 0x22000, 0x23000, 0x50000)]
+put(CTX + 0x88, 'Q', opt_b)
+put(CTX + 0xc0, 'QQ', gb_val, gb_st)
+put(opt_b + 0x10, 'I', 2)
+put(base19_b + 0x10, 'Q', RAM + 0x51000)
+for tag, vals, exp_nbins, exp_bins in [
+    ('empty', [], 1, [INVALID]),
+    ('single_underflow', [50000], 7, [-1840693128, INVALID]),
+    ('two_inverted', [0, 50000], 7, [613609613, -1840678844, INVALID]),
+    ('multi_ordered', [0, 10000, 20000, 30000, 50000], 4, [22800, 35600, 48400, INVALID]),
+]:
+    uc.mem_write(gb_st, bytes(len(vals)) + bytes([3]) * (493 - len(vals)))
+    if vals:
+        put(gb_val, f'{len(vals)}i', *vals)
+    run(0x40dffcf4, {8: 0, 19: base19_b, 23: 1, 26: CTX}, 0x40dfff9c)
+    nbins = get(0xA037D94DC, 'b')[0]
+    bins_full = list(get(CTX + 0x108, f'{nbins}i'))
+    picked = bins_full if tag in ('empty', 'multi_ordered') else (
+        [bins_full[0], bins_full[-1]] if tag == 'single_underflow'
+        else [bins_full[0], bins_full[3], bins_full[-1]]
+    )
+    check('bank1_scene_bins', [tag, vals], [nbins, picked], [exp_nbins, exp_bins])
+
+# v1.3: 0x40DB76B0 sign-bit early return (leaves output slot untouched) vs valid write.
+desc_p, out_p = RAM + 0x44000, RAM + 0x45000
+for k_val, exp_ret, exp_slot in [(-1, 0, 123456), (256, 1, 2)]:
+    put(desc_p, '4i', 0, 0, k_val, 0)
+    put(out_p, 'i', 123456)
+    ret = run(0x40db76b0, {0: desc_p, 1: 2, 2: out_p})
+    check('db76b0_slot_write', [k_val, 2], [ret, get(out_p, 'i')[0]], [exp_ret, exp_slot])
+
+# Track B (v1.2): a3 Blocked Shot AF Response (0xA029EB478) & timer threshold (0x40E1346C).
+f350, cfg_a3, opt_a3, work_a3, unit_a3, dummy_a3 = [
+    RAM + off for off in (0x24000, 0x25000, 0x26000, 0x27000, 0x28000, 0x2a000)
+]
+put(f350 + 0x18, 'Q', cfg_a3)
+put(f350 + 0x30, 'Q', unit_a3)
+put(f350 + 0x50, 'Q', dummy_a3)
+put(cfg_a3 + 0x5c, 'H', 1)
+put(cfg_a3 + 0xda, '5H', 10, 20, 30, 40, 50)
+put(opt_a3 + 0x14, 'I', 2)
+put(opt_a3 + 0x148, 'I', 0)
+put(opt_a3 + 0x1a9, 'B', 0)
+for a3_lvl, clamp_flag, elapsed, exp_thresh, exp_expired in [
+    (0, 0, 25, 10, 1),
+    (2, 0, 25, 30, 0),
+    (4, 1, 35, 30, 1),
+]:
+    put(opt_a3 + 0x48, 'B', a3_lvl)
+    put(work_a3 + 0x0d, 'B', clamp_flag)
+    run(0x40e131a0, {8: opt_a3, 9: work_a3, 23: f350}, 0x40e1331c)
+    w21 = uc.reg_read(reg.UC_ARM64_REG_W21)
+    put(unit_a3 + 0x1988, 'H', elapsed)
+    put(unit_a3 + 0x19bc, 'B', 0xff)
+    run(0x40e13450, {8: opt_a3, 9: unit_a3, 20: 0, 21: w21, 23: f350}, 0x40e134a4)
+    expired = get(unit_a3 + 0x19bc, 'B')[0]
+    check('a3_occ_hold', [a3_lvl, clamp_flag, elapsed], [w21, expired],
+          [exp_thresh, exp_expired])
+
+# Track B (v1.2): 64-bit validity mask NEON popcount64 -> u8[U+0x1920] & sdiv vs abort.
+ctx_t, opt_t, aux_t, flg_t = [RAM + off for off in (0x2b000, 0x2c000, 0x2d000, 0x2e000)]
+put(opt_t + 0x18, 'I', 1)
+put(ctx_t + 0x10, 'Q', opt_t)
+put(ctx_t + 0x38, 'Q', aux_t)
+put(ctx_t + 0x48, 'QQ', flg_t, UNIT)
+put(flg_t + 4, 'B', 1)
+put(flg_t + 0xc, 'B', 1)
+ring_targets = {0: 1000, 2: 1020, 3: 1040, 5: 1060}
+for idx, tgt in ring_targets.items():
+    put(UNIT + idx * 0x2c + 8, '2i', tgt, 100 + idx)
+for mode_tag, opt18, flag_dbed0, aux4, exp_1920, exp_1908 in [
+    ('normal_4bit', 1, 0, 0, 4, 1030),
+    ('abort_overwrite', 1, 0, INVALID, 1, 1000),
+    ('opt0_flag0_direct', 0, 0, 0, 4, 1000),
+]:
+    put(opt_t + 0x18, 'I', opt18)
+    put(0xA037DBED0, 'B', flag_dbed0)
+    put(aux_t + 4, 'i', aux4)
+    put(aux_t + 0x3c, 'i', 0)
+    put(UNIT + 0x1920, 'B', 0)
+    put(UNIT + 0x1908, 'i', 0)
+    run(0x40e143f4, {8: opt_t, 20: RAM + 0x2f000, 23: 0b101101, 25: UNIT, 26: ctx_t, 27: 0}, 0x40e14de4)
+    check('popcount_1920', [mode_tag, opt18, 0b101101],
+          [get(UNIT + 0x1920, 'B')[0], get(UNIT + 0x1908, 'i')[0]],
+          [exp_1920, exp_1908])
+
+# v1.3: 0x40E13DF0 early-return backfill copies U+0x193C.. (+0x20 -> U+0x195C) into U+0x1920.
+put(UNIT + 0x1c, 'I', 2)
+put(UNIT + 0x19a0, 'Q', 0b101101)
+put(UNIT + 0x195c, 'B', 7)
+put(UNIT + 0x1920, 'B', 0)
+run(0x40e13df0, {0: RAM + 0x40000, 1: RAM + 0x41000}, 0x40e13f00)
+check('popcount_1920_backfill', [2, 7], get(UNIT + 0x1920, 'B')[0], 7)
 
 print(json.dumps(dict(sha256=digest, passed=len(cases), cases=cases), indent=2))
